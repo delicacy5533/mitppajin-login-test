@@ -1033,6 +1033,261 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }))
       }, "\uB0B4 \uACC4\uC815 \uC9C0\uC6B0\uAE30")))));
     }
+    const smsUrl = () => `${SUPABASE_URL}/rest/v1/rpc/ingest_sms`;
+    const smsHead = key => `apikey: ${SUPABASE_KEY}\nContent-Type: text/plain\nx-device-key: ${key}`;
+    async function sendSms(key, text) {
+      let r;
+      try {
+        r = await fetch(smsUrl(), {
+          method: 'POST',
+          cache: 'no-store',
+          headers: Object.fromEntries(smsHead(key).split('\n').map(x => x.split(': '))),
+          body: text
+        });
+      } catch (e) {
+        throw new Error('인터넷 연결을 확인해 주세요');
+      }
+      const j = await r.json().catch(() => null);
+      if (r.status === 403) throw new Error('연결이 끊긴 기기예요. 열쇠를 새로 만들어 주세요');
+      if (!r.ok || !j) throw new Error(j && j.message || `서버 오류 ${r.status}`);
+      const n = `${j.store || ''} ${Number(j.amount || 0).toLocaleString()}원`;
+      return {
+        success: `가계부에 들어갔어요: ${n}`,
+        duplicate_ignored: '이미 들어온 문자라 한 번만 넣었어요'
+      }[j.status] || `넣지 않았어요: ${j.reason || j.status}`;
+    }
+    const smsSample = (cancel, at) => `[Web발신]\n우리(1234)${cancel ? '승인취소' : '승인'}\n홍*동님\n12,300원 일시불\n${at}\n지어낸분식`;
+    const factsText = f => !f || !f.store ? '' : [`${f.store}${f.amt ? ` · ${f.cancel ? '−' : ''}${Number(f.amt).toLocaleString()}원` : ''}`, [f.date, (f.card || []).filter(Boolean).join(' '), f.cancel ? '취소' : '승인'].filter(Boolean).join(' · ')].join('\n');
+    const heldOf = f => ({
+      cands: [],
+      partialOrig: !!f && f.why === 'partial',
+      zero: !!f && f.why === 'zero',
+      mixed: !!f && f.why === 'mixed'
+    });
+    function SmsPanel({
+      seats,
+      onLog,
+      onClose
+    }) {
+      useLogin();
+      const f = current();
+      const [list, setList] = useState([]),
+        [name, setName] = useState('내 폰'),
+        [seat, setSeat] = useState(f && f.member_key || (seats[0] || {}).key || '');
+      const [made, setMade] = useState(null),
+        [ask, setAsk] = useState(null),
+        [text, setText] = useState(''),
+        [at, setAt] = useState('');
+      const alive = useRef(true);
+      const refresh = async () => {
+        const x = await rpc('family_devices');
+        if (alive.current) setList(x);
+      };
+      useEffect(() => {
+        alive.current = true;
+        setTimeout(() => run(refresh), 0);
+        return () => {
+          alive.current = false;
+          S.msg = null;
+        };
+      }, []);
+      if (!f) return null;
+      const copy = (v, what) => run(async () => {
+        try {
+          await navigator.clipboard.writeText(v);
+          return `${what} 복사했어요`;
+        } catch (e) {
+          throw new Error('복사하지 못했어요. 글을 길게 눌러 복사해 주세요');
+        }
+      });
+      const fill = cancel => {
+        const now = at || new Date().toLocaleString('sv-SE', {
+          timeZone: 'Asia/Seoul'
+        }).slice(5, 16).replace('-', '/');
+        setAt(now);
+        setText(smsSample(cancel, now));
+      };
+      const box = 'bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2';
+      const Line = ({
+        label,
+        value,
+        what
+      }) => React.createElement("div", {
+        className: "space-y-1"
+      }, React.createElement("div", {
+        className: "flex justify-between items-center gap-2"
+      }, React.createElement("span", {
+        className: "text-slate-300 font-bold"
+      }, label), React.createElement(Mini, {
+        act: `copy-${what[0]}`,
+        onClick: () => copy(value, what[1])
+      }, "\uBCF5\uC0AC")), React.createElement("p", {
+        className: "bg-slate-900 border border-slate-700 rounded-lg p-2 break-all whitespace-pre-wrap select-all text-slate-200"
+      }, value));
+      return React.createElement("div", {
+        className: "fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center sm:p-4",
+        "data-sms-panel": true
+      }, React.createElement("div", {
+        className: "bg-slate-900 border border-slate-700 rounded-t-2xl sm:rounded-2xl max-w-md w-full p-4 space-y-3 max-h-[88vh] overflow-y-auto text-xs safe-bottom"
+      }, React.createElement("div", {
+        className: "flex justify-between items-center border-b border-slate-800 pb-2 big-keep"
+      }, React.createElement("h3", {
+        className: "font-bold text-white text-base"
+      }, "\uD83D\uDCE9 \uCE74\uB4DC \uBB38\uC790 \uC790\uB3D9 \uB4F1\uB85D"), React.createElement("button", {
+        onClick: onClose,
+        "aria-label": "\uB2EB\uAE30",
+        className: "text-slate-300 px-3 py-1 text-base"
+      }, "\u2715")), React.createElement("p", {
+        className: "text-amber-200 leading-relaxed",
+        "data-sms-test-note": true
+      }, "\uC2DC\uD5D8\uD310\uC774\uB77C \uC9C0\uC5B4\uB0B8 \uBB38\uC790\uB9CC \uBCF4\uB0B4 \uC8FC\uC138\uC694. \uC9C0\uAE08 \uC4F0\uC2DC\uB294 \uB9E4\uD06C\uB85C\uB294 \uBC14\uAFB8\uC9C0 \uB9C8\uC138\uC694."), React.createElement(Note, null), ask && React.createElement("div", {
+        className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 space-y-2",
+        "data-ask": true
+      }, React.createElement("p", {
+        className: "font-bold text-rose-100 text-sm"
+      }, ask.name || '이 기기', " \uC5F0\uACB0\uC744 \uB04A\uC744\uAE4C\uC694?"), React.createElement("p", {
+        className: "text-rose-100/90 leading-relaxed"
+      }, "\uADF8 \uD3F0\uC774 \uBCF4\uB0B4\uB294 \uBB38\uC790\uAC00 \uBC14\uB85C \uB9C9\uD600\uC694. \uB4E4\uC5B4\uC628 \uB0B4\uC5ED\uC740 \uB0A8\uACE0, \uB2E4\uC2DC \uC4F0\uB824\uBA74 \uC0C8\uB85C \uC5F0\uACB0\uD574\uC57C \uD574\uC694."), React.createElement("div", {
+        className: "flex gap-2 justify-end"
+      }, React.createElement(Mini, {
+        act: "no",
+        onClick: () => setAsk(null)
+      }, "\uADF8\uB9CC\uB450\uAE30"), React.createElement("button", {
+        type: "button",
+        "data-act": "yes",
+        disabled: S.busy,
+        onClick: () => {
+          const d = ask;
+          setAsk(null);
+          if (made && made.id === d.id) setMade(null);
+          run(async () => {
+            await rpc('revoke_device_key', {
+              p_id: d.id
+            });
+            await refresh();
+            return '연결을 끊었어요';
+          });
+        },
+        className: `${MINI} bg-rose-700 text-white`
+      }, "\uB04A\uAE30"))), React.createElement("button", {
+        type: "button",
+        onClick: onLog,
+        "data-act": "sms-log",
+        className: "w-full bg-slate-950 p-3 rounded-xl border border-sky-500/40 text-left flex justify-between items-center"
+      }, React.createElement("span", null, React.createElement("span", {
+        className: "font-bold text-sky-300 block text-sm"
+      }, "\uD83D\uDCE8 \uBB38\uC790 \uC218\uC2E0 \uAE30\uB85D"), React.createElement("span", {
+        className: "text-slate-400"
+      }, "\uBC1B\uC740 \uBB38\uC790\uC758 \uCC98\uB9AC \uACB0\uACFC\uC640 \uB2E4\uC2DC \uCC98\uB9AC")), React.createElement("span", {
+        className: "text-sky-300 font-bold"
+      }, "\uC5F4\uAE30 \u203A")), React.createElement("div", {
+        className: box,
+        "data-devices": true
+      }, React.createElement("h4", {
+        className: "font-bold text-white text-sm"
+      }, "\uC5F0\uACB0\uB41C \uD3F0"), list.length === 0 && React.createElement("p", {
+        className: "text-slate-400"
+      }, "\uC544\uC9C1 \uC5C6\uC5B4\uC694."), list.map(d => React.createElement("div", {
+        key: d.id,
+        className: "flex justify-between items-center gap-2",
+        "data-device": true
+      }, React.createElement("p", {
+        className: "text-slate-300 min-w-0"
+      }, React.createElement("b", {
+        className: "text-slate-100"
+      }, d.name || '이름 없음'), " \xB7 ", (seats.find(m => m.key === d.member_key) || {}).name || d.member_key, " \uACB0\uC81C", React.createElement("br", null), React.createElement("span", {
+        className: "text-slate-500"
+      }, d.last_used ? `마지막으로 보낸 때 ${when(d.last_used)}` : '아직 보낸 문자가 없어요')), React.createElement(Mini, {
+        act: "cut-device",
+        bad: true,
+        onClick: () => setAsk(d)
+      }, "\uB04A\uAE30")))), !made && React.createElement("div", {
+        className: box,
+        "data-new-device": true
+      }, React.createElement("h4", {
+        className: "font-bold text-white text-sm"
+      }, "\uD3F0 \uC5F0\uACB0\uD558\uAE30"), React.createElement(Field, {
+        label: "\uD3F0 \uC774\uB984",
+        value: name,
+        onChange: setName,
+        maxLength: 40,
+        "data-f": "device"
+      }), React.createElement(SeatPick, {
+        label: "\uC774 \uD3F0\uC73C\uB85C \uC628 \uBB38\uC790\uB294 \uB204\uAD6C\uC758 \uACB0\uC81C\uC778\uAC00\uC694",
+        value: seat,
+        onChange: setSeat,
+        seats: seats.map(m => [m.key, m.name])
+      }), React.createElement(Main, {
+        act: "make-device",
+        onClick: () => run(async () => {
+          const k = await rpc('make_device_key', {
+            p_name: name,
+            p_member_key: seat
+          });
+          setMade({
+            id: k.id,
+            key: k.key
+          });
+          await refresh();
+          return '연결 열쇠가 나왔어요';
+        })
+      }, "\uC5F0\uACB0 \uC5F4\uC1E0 \uB9CC\uB4E4\uAE30"), React.createElement("p", {
+        className: "text-slate-400 leading-relaxed"
+      }, "\uC774 \uC5F4\uC1E0\uB85C\uB294 \uBB38\uC790\uB97C \uB123\uAE30\uB9CC \uD560 \uC218 \uC788\uACE0 \uAC00\uACC4\uBD80\uB294 \uBCFC \uC218 \uC5C6\uC5B4\uC694. \uD3F0\uB9C8\uB2E4 \uB530\uB85C \uB9CC\uB4E4\uACE0, \uC783\uC5B4\uBC84\uB9AC\uBA74 \uADF8 \uD3F0\uB9CC \uB04A\uC73C\uBA74 \uB3FC\uC694.")), made && React.createElement("div", {
+        className: box,
+        "data-made-device": true
+      }, React.createElement("h4", {
+        className: "font-bold text-white text-sm"
+      }, "1. \uC9C0\uC5B4\uB0B8 \uBB38\uC790 \uBCF4\uB0B4 \uBCF4\uAE30"), React.createElement("div", {
+        className: "flex gap-1.5"
+      }, React.createElement(Mini, {
+        act: "sample-ok",
+        onClick: () => fill(false)
+      }, "\uC2B9\uC778 \uBB38\uC790 \uB123\uAE30"), React.createElement(Mini, {
+        act: "sample-cancel",
+        onClick: () => fill(true)
+      }, "\uCDE8\uC18C \uBB38\uC790 \uB123\uAE30")), React.createElement("textarea", {
+        value: text,
+        onChange: e => setText(e.target.value),
+        rows: 6,
+        "data-f": "sms",
+        placeholder: "\uC704 \uB2E8\uCD94\uB97C \uB204\uB974\uBA74 \uC9C0\uC5B4\uB0B8 \uCE74\uB4DC \uBB38\uC790\uAC00 \uB4E4\uC5B4\uAC00\uC694",
+        className: "w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+      }), React.createElement(Main, {
+        act: "send-sms",
+        off: !text.trim(),
+        onClick: () => run(async () => {
+          const r = await sendSms(made.key, text);
+          await refresh();
+          return r;
+        })
+      }, "\uC774 \uBB38\uC790 \uBCF4\uB0B4\uAE30"), React.createElement("h4", {
+        className: "font-bold text-white text-sm pt-2 border-t border-slate-800"
+      }, "2. MacroDroid\uC5D0\uC11C \uBCF4\uB0B4 \uBCF4\uAE30"), React.createElement("p", {
+        className: "text-slate-300 leading-relaxed"
+      }, "\uB9E4\uD06C\uB85C\uB97C ", React.createElement("b", null, "\uC0C8\uB85C"), " \uB9CC\uB4E4\uACE0 \uB3D9\uC791\uC5D0 HTTP \uC694\uCCAD(POST) \uD558\uB098\uB9CC \uB123\uC5B4, \uB3D9\uC791 \uD14C\uC2A4\uD2B8\uB85C \uBCF4\uB0B4\uC694. \uBC1C\uB3D9\uC740 \uB123\uC9C0 \uC54A\uC544\uC57C \uC2E4\uC81C \uBB38\uC790\uAC00 \uC624\uC9C0 \uC54A\uC544\uC694."), React.createElement(Line, {
+        label: "\uC8FC\uC18C (URL)",
+        value: smsUrl(),
+        what: ['url', '주소를']
+      }), React.createElement(Line, {
+        label: "\uBA38\uB9AC\uAE00 (\uD5E4\uB354) 3\uC904",
+        value: smsHead(made.key),
+        what: ['head', '머리글 3줄을']
+      }), React.createElement("p", {
+        className: "text-slate-300 leading-relaxed"
+      }, "Body\uB294 text/plain\uC73C\uB85C \uD558\uACE0 \uC704 1\uBC88\uC758 \uC9C0\uC5B4\uB0B8 \uBB38\uC790\uB97C \uADF8\uB300\uB85C \uB123\uC5B4\uC694."), React.createElement("p", {
+        className: "text-amber-200 leading-relaxed"
+      }, "\uBA38\uB9AC\uAE00\uC758 \uC5F4\uC1E0\uB294 \uC9C0\uAE08\uB9CC \uBCF4\uC5EC\uC694. \uCC3D\uC744 \uB2EB\uC73C\uBA74 \uB2E4\uC2DC \uBCFC \uC218 \uC5C6\uC73C\uB2C8 \uD544\uC694\uD558\uBA74 \uC9C0\uAE08 \uBCF5\uC0AC\uD574 \uB450\uC138\uC694. \uB0A8\uC5D0\uAC8C \uBCF4\uB0B4\uC9C0 \uB9C8\uC138\uC694."), React.createElement(Soft, {
+        act: "another",
+        onClick: () => {
+          setMade(null);
+          setText('');
+          setAt('');
+        }
+      }, "\uB2E4\uB978 \uD3F0 \uC5F0\uACB0\uD558\uAE30")), React.createElement("p", {
+        className: "text-slate-400 leading-relaxed"
+      }, "\uBB38\uC790 \uAE00\uC740 \uC11C\uBC84\uAC00 \uC77D\uACE0 \uBC14\uB85C \uBC84\uB824\uC694. \uAE08\uC561, \uAC00\uAC8C, \uB0A0\uC9DC, \uCE74\uB4DC\uB9CC 60\uC77C \uB3D9\uC548 \uAE30\uB85D\uC5D0 \uB0A8\uC544\uC694.")));
+    }
     function Notice({
       onOpen
     }) {
@@ -1094,6 +1349,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       ROLE,
       Root,
       FamilyPanel,
+      SmsPanel,
+      factsText,
+      heldOf,
       Notice,
       makeClient,
       room,
@@ -1130,7 +1388,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 3 · 229e5c3589';
+  const APP_LABEL = '시험 4 · fb71b1ce1f';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4032,6 +4290,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 4",
+    "title": "카드 문자 자동 등록",
+    "date": "2026-12-31",
+    "changes": ["위쪽 [📩문자]에서 폰을 연결하고, 지어낸 카드 문자를 보내 볼 수 있어요.", "문자 글은 서버가 읽고 바로 버려요. 📨 문자 수신 기록에는 가게·금액·날짜·카드만 남아요."]
+  }, {
     "version": "시험 3",
     "title": "사진 읽기",
     "date": "2026-12-30",
@@ -5063,6 +5326,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     });
     const [passInput, setPassInput] = useState('');
     const [showFamily, setShowFamily] = useState(false);
+    const [showSmsSet, setShowSmsSet] = useState(false);
     const canUse = k => !login || !!(login.features || {})[k];
     const [showCodeMigrateModal, setShowCodeMigrateModal] = useState(false);
     const [newPassTarget, setNewPassTarget] = useState('');
@@ -5920,6 +6184,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       if (showFamily) {
         setShowFamily(false);
+        return true;
+      }
+      if (showSmsSet) {
+        setShowSmsSet(false);
         return true;
       }
       if (showCodeMigrateModal) {
@@ -6984,7 +7252,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const {
         data,
         error
-      } = await supabaseClient.from('sms_inbox').select('id,received_at,via,payer,body,status,reason,expense_id,result,reprocessed_at').order('received_at', {
+      } = await supabaseClient.from('sms_inbox').select(`id,received_at,via,payer,${LOGIN_APP ? 'facts' : 'body'},status,reason,expense_id,result,reprocessed_at`).order('received_at', {
         ascending: false
       }).limit(150);
       if (error) {
@@ -6992,18 +7260,22 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setInboxState(missing ? 'missing' : '⚠️ ' + error.message);
         return;
       }
-      setInbox(data || []);
+      setInbox((data || []).map(r => LOGIN_APP ? {
+        ...r,
+        body: LoginKit.factsText(r.facts)
+      } : r));
       setInboxState('');
     };
     const openInbox = () => {
       setShowWebhookModal(false);
+      setShowSmsSet(false);
       setShowInbox(true);
       setInboxOpenId(null);
       loadInbox();
     };
     const reprocessInbox = async (row, amount = null) => {
       if (!ensureConnected()) return;
-      if (amount && !window.confirm(`이 문자를 ${Number(amount).toLocaleString()}원으로 등록할까요?${smsIsCancel(row.body) ? ' (취소 문자라 −로 들어가요)' : ''}`)) return;
+      if (amount && !window.confirm(`이 문자를 ${Number(amount).toLocaleString()}원으로 등록할까요?${(LOGIN_APP ? row.facts?.cancel : smsIsCancel(row.body)) ? ' (취소 문자라 −로 들어가요)' : ''}`)) return;
       setInboxBusyId(row.id);
       const {
         data,
@@ -12439,7 +12711,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const M = Number(x.ym.slice(5));
       const fd = d => `${Number(String(d).slice(5, 7))}월 ${Number(String(d).slice(8, 10))}일`;
       const when = st === 'paid' ? x.prev && x.found.carry ? `${M}월분이 ${fd(x.found.date)}에 ${Number(x.found.amount).toLocaleString()}원 나갔어요 (이월 납부).` : `${x.prev ? `${M}월` : '이번 달'}은 ${Number(x.found.date.slice(8, 10))}일에 ${Number(x.found.amount).toLocaleString()}원 나갔어요.${x.found.linked ? ' (직접 고른 거래)' : ''}` : x.unlinked ? `${x.prev ? `${M}월` : '이번 달'}은 결제 없음으로 골랐어요.` : st === 'wait' ? `이번 달은 ${x.day}일쯤 나갈 예정이에요.` : st === 'later' ? `이번 달은 나가는 달이 아니에요${x.next ? ` (다음: ${x.next.slice(0, 4)}년 ${Number(x.next.slice(5))}월)` : ''}.` : st === 'skip' ? `${x.prev ? `${M}월` : '이번 달'} 것은 넘기기로 했어요.` : x.prev ? `${M}월엔 기록이 없었고, 이번 달 들어서도 아직 없어요.` : `이번 달은 ${x.day}일쯤 나갔어야 하는데 아직 기록이 없어요.`;
-      const tip = st !== 'missing' ? '' : x.kind === 'expense' ? '\n\n카드 문자·앱 알림이 안 들어왔을 수도 있어요' + (LOGIN_APP ? '' : ' (⚡자동연동/SQL › 📨 문자 수신 기록)') + '. 자동이체가 안 됐는지도 확인해 보세요.' : x.kind === 'loan' ? '\n\n은행 앱의 상환 내역을 캡처해 넣으면 상환 기록이 생겨요. 연체가 아닌지도 확인해 보세요.' : '\n\n은행 앱의 납입 내역을 캡처하거나 직접 넣을 수 있어요.';
+      const tip = st !== 'missing' ? '' : x.kind === 'expense' ? '\n\n카드 문자·앱 알림이 안 들어왔을 수도 있어요' + (LOGIN_APP ? canUse('sms') ? ' (📩문자 › 📨 문자 수신 기록)' : '' : ' (⚡자동연동/SQL › 📨 문자 수신 기록)') + '. 자동이체가 안 됐는지도 확인해 보세요.' : x.kind === 'loan' ? '\n\n은행 앱의 상환 내역을 캡처해 넣으면 상환 기록이 생겨요. 연체가 아닌지도 확인해 보세요.' : '\n\n은행 앱의 납입 내역을 캡처하거나 직접 넣을 수 있어요.';
       const more = (x.cancelled ? `\n\n↩️ ${fd(x.cancelled.date)} ${Number(x.cancelled.amount).toLocaleString()}원 결제는 취소됐어요.` : '') + (x.near ? `\n\n비슷한 결제: ${fd(x.near.date)} ${Number(x.near.amount).toLocaleString()}원 — ${x.near.who ? `${mName(x.near.who.payer)}${x.near.who.pay ? ` · ${FX_PAY_LABEL[x.near.who.pay]}` : ''}${josaRo(x.near.who.pay ? FX_PAY_LABEL[x.near.who.pay] : mName(x.near.who.payer))} 낸 결제라 이 항목(${mName(x.payer)}${fxPayKind(x.pay) ? ` · ${FX_PAY_LABEL[fxPayKind(x.pay)]}` : ''})의 결제로 보지 않았어요. 이번만 대신 낸 것이면 [🔗 거래 고르기], 늘 이렇게 내면 [🔧 이 항목을 … 고치기]` : '금액이 많이 달라 이 항목의 결제로 보지 않았어요. 맞으면 [🔗 거래 고르기]로 고르세요.'}` : '');
       const ch = [];
       const lk = fixedServer && x.kind === 'expense';
@@ -22311,7 +22583,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onClick: () => setShowFamily(true),
       "data-family-btn": true,
       className: "text-[0.6875rem] bg-indigo-950 text-indigo-300 px-2 py-1 rounded-lg border border-indigo-700/70 whitespace-nowrap font-bold"
-    }, "\uD83D\uDC6A\uAC00\uC871"), !LOGIN_APP && React.createElement("button", {
+    }, "\uD83D\uDC6A\uAC00\uC871"), LOGIN_APP && canUse('sms') && React.createElement("button", {
+      onClick: () => setShowSmsSet(true),
+      "data-sms-btn": true,
+      className: "text-[0.6875rem] bg-indigo-950 text-indigo-300 px-2 py-1 rounded-lg border border-indigo-700/70 whitespace-nowrap font-bold"
+    }, "\uD83D\uDCE9\uBB38\uC790"), !LOGIN_APP && React.createElement("button", {
       onClick: DOWNLOAD_CLEAN_HTML_FILE,
       className: "text-[0.6875rem] bg-emerald-950 text-emerald-300 px-2 py-1 rounded-lg border border-emerald-700 font-bold whitespace-nowrap"
     }, "\uD83D\uDCBE\uD30C\uC77C\uC800\uC7A5"), !LOGIN_APP && React.createElement("button", {
@@ -25375,7 +25651,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "py-2.5 bg-slate-800 text-white font-bold rounded-xl text-xs border border-slate-700"
     }, "\uD83D\uDCE5 \uD654\uBA74\uC758 \uB0B4\uC5ED \uC800\uC7A5")), React.createElement("p", {
       className: "text-[0.625rem] text-slate-500 hint"
-    }, "\uC704\uC758 \uAE30\uAC04\xB7\uACB0\uC81C\uC790 \uC120\uD0DD(\uC804\uCCB4/\uAD6C\uC131\uC6D0/\uC5C5\uBB34\uC6A9)\uC774 \uADF8\uB300\uB85C \uC801\uC6A9\uB429\uB2C8\uB2E4.")))), LOGIN_APP && showFamily && React.createElement(LoginKit.FamilyPanel, {
+    }, "\uC704\uC758 \uAE30\uAC04\xB7\uACB0\uC81C\uC790 \uC120\uD0DD(\uC804\uCCB4/\uAD6C\uC131\uC6D0/\uC5C5\uBB34\uC6A9)\uC774 \uADF8\uB300\uB85C \uC801\uC6A9\uB429\uB2C8\uB2E4.")))), LOGIN_APP && showSmsSet && canUse('sms') && React.createElement(LoginKit.SmsPanel, {
+      seats: members,
+      onLog: openInbox,
+      onClose: () => setShowSmsSet(false)
+    }), LOGIN_APP && showFamily && React.createElement(LoginKit.FamilyPanel, {
       seats: members,
       onClose: () => setShowFamily(false)
     }), showCodeMigrateModal && React.createElement("div", {
@@ -25739,7 +26019,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "text-slate-400"
     }, "\u2715"))), React.createElement("p", {
       className: "text-[0.6875rem] text-slate-400 leading-relaxed hint"
-    }, "\uC11C\uBC84\uAC00 \uBC1B\uC740 \uBB38\uC790 \uC911 \uAE08\uC561(\u2026\uC6D0)\uC774 \uC788\uB294 \uAC83\uB9CC 60\uC77C\uAC04 \uBCF4\uAD00\uD569\uB2C8\uB2E4. \uAC1C\uC778 \uBB38\uC790\uB294 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."), React.createElement("div", {
+    }, LOGIN_APP ? '문자 글은 남기지 않아요. 읽은 가게·금액·날짜·카드와 처리 결과만 60일 동안 보여 줘요.' : '서버가 받은 문자 중 금액(…원)이 있는 것만 60일간 보관합니다. 개인 문자는 저장하지 않습니다.'), React.createElement("div", {
       className: "flex gap-1.5"
     }, [['all', '전체'], ['problem', '무시·경고만']].map(([k, label]) => React.createElement("button", {
       key: k,
@@ -25780,7 +26060,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           className: `px-1.5 py-0.5 rounded font-bold text-[0.625rem] ${badge[1]}`
         }, badge[0]), React.createElement("span", {
           className: "text-[0.625rem] text-slate-500 shrink-0"
-        }, when, " \xB7 ", mName(r.payer), " \xB7 ", r.via === 'raw' ? '자동화 앱' : '문자 전달 앱')), r.result?.payer_warning && React.createElement("p", {
+        }, when, " \xB7 ", mName(r.payer), " \xB7 ", r.via === 'raw' ? '자동화 앱' : LOGIN_APP ? '안드로이드 앱' : '문자 전달 앱')), r.result?.payer_warning && React.createElement("p", {
           className: "text-[0.6875rem] text-amber-300 leading-relaxed"
         }, "\u26A0\uFE0F ", r.result.payer_warning, " \u2014 \uADF8 \uD3F0 \uB9E4\uD06C\uB85C\uC758 x-payer \uD5E4\uB354\uB97C \u26A1\uC790\uB3D9\uC5F0\uB3D9\uC758 [\uD5E4\uB354 \uBCF5\uC0AC]\uB85C \uB2E4\uC2DC \uB123\uC73C\uC138\uC694. \uC774\uBBF8 \uB4F1\uB85D\uB41C \uB0B4\uC5ED\uC758 \uACB0\uC81C\uC790\uB294 \uB0B4\uC5ED\uC5D0\uC11C \uACE0\uCE58\uC138\uC694."), r.result?.amount_note && React.createElement("p", {
           className: "text-[0.6875rem] text-amber-300 leading-relaxed",
@@ -25788,7 +26068,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }, "\u26A0\uFE0F ", r.result.amount_note, " \xB7 \uAE08\uC561\uC774 \uB9DE\uB294\uC9C0 \uD655\uC778\uD574 \uC8FC\uC138\uC694"), (() => {
           const heldRow = !ok && !dup && /결제 금액을 못 찾음/.test(`${r.reason || ''} ${r.result?.reason || ''}`);
           if (heldRow) {
-            const h = smsHeldInfo(r.body);
+            const h = LOGIN_APP ? LoginKit.heldOf(r.facts) : smsHeldInfo(r.body);
             const po = !!(h && (h.partialOrig || h.partial));
             const zr = !po && !!(h && h.zero);
             const mx = !!(h && h.mixed);
@@ -25881,7 +26161,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           onClick: () => reprocessInbox(r),
           disabled: inboxBusyId === r.id,
           className: `px-2.5 py-1 font-bold rounded-lg disabled:opacity-50 ${ok || dup ? 'bg-slate-800 text-sky-300' : 'bg-sky-600 text-white'}`
-        }, inboxBusyId === r.id ? '처리 중…' : '🔁 다시 처리'), React.createElement("button", {
+        }, inboxBusyId === r.id ? '처리 중…' : '🔁 다시 처리'), !LOGIN_APP && React.createElement("button", {
           onClick: () => copyToClipboard(r.body, '문자 원문'),
           className: "px-2.5 py-1 bg-slate-800 text-slate-300 rounded-lg"
         }, "\uBCF5\uC0AC"), React.createElement("button", {
@@ -25891,7 +26171,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
     })()), React.createElement("p", {
       className: "text-[0.625rem] text-slate-500 leading-relaxed hint"
-    }, "\uBB34\uC2DC\uB41C \uBB38\uC790\uB294 \uBC1C\uC2E0\uBC88\uD638\uB97C \uCD94\uAC00\uD558\uAC70\uB098 \uD574\uC11D \uADDC\uCE59\uC774 \uBC14\uB010 \uB4A4 [\uB2E4\uC2DC \uCC98\uB9AC]\uB85C \uB4F1\uB85D\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC11C\uBC84\uC5D0 \uB2FF\uC9C0 \uBABB\uD55C \uBB38\uC790(\uC778\uD130\uB137 \uB04A\uAE40 \uB4F1)\uB294 \uC5EC\uAE30\uC5D0 \uC5C6\uC73C\uB2C8, \uBA54\uC2DC\uC9C0 \uC571\uC5D0\uC11C \uBCF5\uC0AC\uD574 [\uBB38\uC790 \uBD99\uC5EC\uB123\uAE30]\uB85C \uB123\uC5B4\uC8FC\uC138\uC694."))), showFixed && (() => {
+    }, LOGIN_APP ? '금액을 못 찾은 문자는 금액을 넣어 등록할 수 있어요.' : '무시된 문자는 발신번호를 추가하거나 해석 규칙이 바뀐 뒤 [다시 처리]로 등록할 수 있습니다.', " \uC11C\uBC84\uC5D0 \uB2FF\uC9C0 \uBABB\uD55C \uBB38\uC790(\uC778\uD130\uB137 \uB04A\uAE40 \uB4F1)\uB294 \uC5EC\uAE30\uC5D0 \uC5C6\uC73C\uB2C8, \uBA54\uC2DC\uC9C0 \uC571\uC5D0\uC11C \uBCF5\uC0AC\uD574 [\uBB38\uC790 \uBD99\uC5EC\uB123\uAE30]\uB85C \uB123\uC5B4\uC8FC\uC138\uC694."))), showFixed && (() => {
       const won = n => `${Number(n || 0).toLocaleString()}원`;
       const M = Number(fixedYm.slice(5));
       const prevs = fixedList.filter(x => x.prev && fixedStateOf(x) !== 'skip');
