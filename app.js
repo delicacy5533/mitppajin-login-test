@@ -64,6 +64,22 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     };
     const active = () => S.families.filter(f => f.status === 'active');
     const current = () => active().find(f => f.family_id === S.fam) || null;
+    const ROLE = {
+      owner: '관리자',
+      member: '구성원'
+    };
+    const tail = w => {
+      const c = w.charCodeAt(w.length - 1) - 0xAC00;
+      return c >= 0 && c < 11172 ? c % 28 : 0;
+    };
+    const josa = (w, a, b) => w + (tail(w) ? a : b);
+    const asRole = r => tail(ROLE[r]) === 8 ? `${ROLE[r]}로` : josa(ROLE[r], '으로', '로');
+    const roleWords = s => String(s).replace(/주인(으로|이|은|을|과)?/g, (m, p) => p === '으로' ? asRole('owner') : p ? josa(ROLE.owner, p, {
+      이: '가',
+      은: '는',
+      을: '를',
+      과: '와'
+    }[p]) : ROLE.owner);
     const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     async function send(path, {
       method = 'POST',
@@ -105,7 +121,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       try {
         j = text ? JSON.parse(text) : null;
       } catch (e) {}
-      if (!r.ok) throw Object.assign(new Error(j && (j.message || j.error_description || j.msg) || `서버 오류 ${r.status}`), {
+      if (!r.ok) throw Object.assign(new Error(roleWords(j && (j.message || j.error_description || j.msg) || `서버 오류 ${r.status}`)), {
         status: r.status,
         code: j && (j.code || j.error_code) || ''
       });
@@ -651,7 +667,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "text-slate-200 leading-relaxed"
       }, React.createElement("b", {
         className: "text-white"
-      }, f.name), "\uC758 \uC8FC\uC778\uC774 \uC2B9\uC778\uD558\uBA74 \uC774 \uD654\uBA74\uC774 \uC800\uC808\uB85C \uBC14\uB00C\uC5B4\uC694."), React.createElement(Mini, {
+      }, f.name), "\uC758 ", josa(ROLE.owner, '이', '가'), " \uC2B9\uC778\uD558\uBA74 \uC774 \uD654\uBA74\uC774 \uC800\uC808\uB85C \uBC14\uB00C\uC5B4\uC694."), React.createElement(Mini, {
         act: "withdraw",
         onClick: () => run(async () => {
           await rpc('withdraw_request', {
@@ -876,15 +892,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "text-slate-100 font-bold truncate"
       }, m.name || '이름 없음', m.me ? ' (나)' : ''), React.createElement("p", {
         className: "text-slate-400 truncate"
-      }, [m.role === 'owner' ? '주인' : '구성원', seatName(m.member_key), m.email].filter(Boolean).join(' · '))), owner && !m.me && React.createElement("div", {
+      }, [ROLE[m.role], seatName(m.member_key), m.email].filter(Boolean).join(' · '))), owner && !m.me && React.createElement("div", {
         className: "flex gap-1.5 shrink-0"
       }, React.createElement(Mini, {
         act: "role",
         onClick: () => change('update_member', {
           p_user: m.user_id,
           p_role: m.role === 'owner' ? 'member' : 'owner'
-        }, m.role === 'owner' ? '구성원으로 바꿨어요' : '주인으로 바꿨어요')
-      }, m.role === 'owner' ? '구성원으로' : '주인으로'), React.createElement(Mini, {
+        }, `${asRole(m.role === 'owner' ? 'member' : 'owner')} 바꿨어요`)
+      }, asRole(m.role === 'owner' ? 'member' : 'owner')), React.createElement(Mini, {
         act: "remove",
         bad: true,
         onClick: () => sure(`${m.name || '이 사람'} 님을 내보낼까요?`, '그 폰에서 가계부가 바로 닫혀요. 그분이 넣은 내역은 남아요.', '내보내기', () => change('remove_member', {
@@ -1075,6 +1091,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }) : React.createElement(NoFamily, null);
     }
     return {
+      ROLE,
       Root,
       FamilyPanel,
       Notice,
@@ -1113,7 +1130,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 2 · 978b477d6d';
+  const APP_LABEL = '시험 3 · 229e5c3589';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4015,6 +4032,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 3",
+    "title": "사진 읽기",
+    "date": "2026-12-30",
+    "changes": ["📷 영수증과 결제 화면, 통장 잔액, 저축 화면 사진을 읽어요. 가계부마다 한 달에 100장까지예요.", "👪 가족 창의 이름을 관리자와 구성원으로 바꿨어요 (예전: 주인)."]
+  }, {
     "version": "시험 2",
     "title": "첫 화면 확인 뒤 고침",
     "date": "2026-12-30",
@@ -4023,7 +4045,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     "version": "시험 1",
     "title": "구글 로그인과 가족 초대",
     "date": "2026-12-30",
-    "changes": ["구글 계정으로 들어오고, 위쪽 [👪가족]에서 가족을 초대해요.", "가계부 화면은 밑빠진독 v2.54와 같아요.", "아직 없는 것: 사진 읽기, 카드 문자 자동 등록, 다른 앱에서 공유받기."]
+    "changes": ["구글 계정으로 들어오고, 위쪽 [👪가족]에서 가족을 초대해요.", "가계부 화면은 밑빠진독 v2.54와 같아요.", "아직 없는 것: 카드 문자 자동 등록, 급여명세서, 대출, 다른 앱에서 공유받기."]
   }];
   const loadImageEl = src => new Promise((resolve, reject) => {
     const im = new Image();
@@ -4880,10 +4902,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     hit.at = 0;
     hit.turn++;
   };
-  const invokeScan = (client, body) => LOGIN_APP ? Promise.resolve({
-    data: null,
-    error: new Error('사진 읽기는 시험판에 아직 없어요. 직접 입력이나 문자 붙여넣기를 써 주세요.')
-  }) : Promise.resolve(client.functions.invoke('scan-receipt', {
+  const invokeScan = (client, body) => Promise.resolve(client.functions.invoke('scan-receipt', {
     body
   })).finally(() => usageStale(client, loadAiUsage));
   function UsagePanel({
@@ -18618,7 +18637,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           const used = new Set([...numsOf(true), ...(data.payslips || []).flatMap(p => p.photos || []), ...(data.loanPhotos || []), ...(data.savingsList || []).flatMap(v => v.photos || [])]);
           const skipped = [...new Set(numsOf(false))].filter(n => !used.has(n)).sort((a, b) => a - b);
           const opened = openDetectedDocs(data);
-          const missed = photoNoteOf(data);
+          const shut = [!canUse('payslip') && (data.payslips || []).length > 0 && '급여명세서', !canUse('loan') && data.loan && data.loan.is_loan !== false && '대출'].filter(Boolean);
+          const missed = [photoNoteOf(data), shut.length ? `${shut.join('·')} 사진은 이 가계부에서 켜지 않은 기능이라 넣지 않았어요.` : ''].filter(Boolean).join(' ');
           if (okGroups.length === 0 && !opened) {
             setScanPreview([]);
             setScanError(missed || '영수증이나 결제 상세 화면을 찾지 못했습니다. 전체가 보이게 다시 찍어주세요.');
@@ -18684,11 +18704,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     };
     const openDetectedDocs = data => {
       const docs = [];
-      if (Array.isArray(data.payslips) && data.payslips.length > 0) docs.push({
+      if (canUse('payslip') && Array.isArray(data.payslips) && data.payslips.length > 0) docs.push({
         type: 'payslip',
         read: payslipDraftsFrom(data, currentUser)
       });
-      if (data.loan && data.loan.is_loan !== false) docs.push({
+      if (canUse('loan') && data.loan && data.loan.is_loan !== false) docs.push({
         type: 'loan',
         read: loanReadFrom(data.loan, data, (data.loanPhotos || []).length || 1)
       });
@@ -23092,7 +23112,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, title), React.createElement("span", {
         className: "text-xs text-slate-400"
       }, "\uC804\uCCB4 \uBCF4\uAE30 \u203A"));
-      const capLabel = (busy, label, onFiles, cls) => LOGIN_APP ? null : React.createElement("label", {
+      const capLabel = (busy, label, onFiles, cls) => React.createElement("label", {
         className: `flex-1 text-center py-2 rounded-lg text-xs font-bold ${busy ? 'bg-slate-700 text-slate-400' : `${cls} cursor-pointer`}`
       }, busy ? '🤖 읽는 중…' : label, React.createElement("input", {
         type: "file",
@@ -23323,7 +23343,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, capLabel(assetBusy === 'reading', '📷 잔액 캡처', readBalancePhotos, 'bg-teal-700 text-white'), React.createElement("button", {
         onClick: () => setAssetEdit(newAssetDraft('통장')),
         className: "flex-1 py-2 rounded-lg text-xs font-bold bg-slate-800 text-teal-200"
-      }, "\uFF0B \uD1B5\uC7A5\xB7\uD604\uAE08 \uCD94\uAC00")), !LOGIN_APP && React.createElement("p", {
+      }, "\uFF0B \uD1B5\uC7A5\xB7\uD604\uAE08 \uCD94\uAC00")), React.createElement("p", {
         className: "text-[0.625rem] text-slate-500 hint"
       }, "\uC740\uD589 \uC571\uC758 \uACC4\uC88C \uBAA9\uB85D\uC774\uB098 \uD1B5\uC7A5 \uC794\uC561 \uD654\uBA74\uC744 \uCEA1\uCC98\uD574 \uC62C\uB9AC\uBA74(\uC5EC\uB7EC \uC7A5 \uAC00\uB2A5) \uACC4\uC88C\uBC88\uD638\xB7\uC774\uB984\uC774 \uAC19\uC740 \uD1B5\uC7A5\uC758 \uC794\uC561\uC744 \uBC14\uAFB8\uACE0, \uC5C6\uC73C\uBA74 \uC0C8 \uD1B5\uC7A5\uC73C\uB85C \uB4F1\uB85D\uD574\uC694."))), card('border-violet-800/60', React.createElement(React.Fragment, null, React.createElement("div", {
         className: "flex justify-between items-center"
@@ -24132,7 +24152,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "font-bold text-white text-base"
       }, "\uD83D\uDCBE \uBC31\uC5C5 \xB7 \uBCF5\uC6D0"), React.createElement("p", {
         className: "text-[0.6875rem] text-slate-400 leading-relaxed hint"
-      }, "\uAC00\uACC4\uBD80 \uC804\uCCB4(\uB0B4\uC5ED\xB7\uD734\uC9C0\uD1B5\xB7\uAE09\uC5EC\uBA85\uC138\uC11C\xB7\uB300\uCD9C\xB7\uC800\uCD95\xB7\uC790\uC0B0\xB7\uACBD\uC870\uC0AC + \uBD84\uB958\xB7\uCE74\uB4DC\xB7\uAD6C\uC131\uC6D0\xB7\uC608\uC0B0\xB7\uAC00\uAC8C \uBD84\uB958 \uAE30\uC5B5)\uB97C \uD30C\uC77C \uD558\uB098\uB85C \uB0B4\uB824\uBC1B\uC544 \uB450\uACE0, \uC798\uBABB \uC9C0\uC6E0\uAC70\uB098 \uB2E4\uB978 \uC11C\uBC84\uB85C \uC62E\uAE38 \uB54C \uB418\uB3CC\uB824\uC694", LOGIN_APP ? ' (되돌리기는 주인만)' : ' (같은 서버에서 보안 코드만 바꿀 때는 [🔒코드변경])', ". ", LOGIN_APP ? '로그인 정보' : '보안 코드', "\xB7\uD83D\uDCE8 \uBB38\uC790 \uC218\uC2E0 \uAE30\uB85D\xB7\uC774 \uD3F0\uC758 \uD654\uBA74 \uC124\uC815\uC740 \uB123\uC9C0 \uC54A\uC544\uC694."), React.createElement("button", {
+      }, "\uAC00\uACC4\uBD80 \uC804\uCCB4(\uB0B4\uC5ED\xB7\uD734\uC9C0\uD1B5\xB7\uAE09\uC5EC\uBA85\uC138\uC11C\xB7\uB300\uCD9C\xB7\uC800\uCD95\xB7\uC790\uC0B0\xB7\uACBD\uC870\uC0AC + \uBD84\uB958\xB7\uCE74\uB4DC\xB7\uAD6C\uC131\uC6D0\xB7\uC608\uC0B0\xB7\uAC00\uAC8C \uBD84\uB958 \uAE30\uC5B5)\uB97C \uD30C\uC77C \uD558\uB098\uB85C \uB0B4\uB824\uBC1B\uC544 \uB450\uACE0, \uC798\uBABB \uC9C0\uC6E0\uAC70\uB098 \uB2E4\uB978 \uC11C\uBC84\uB85C \uC62E\uAE38 \uB54C \uB418\uB3CC\uB824\uC694", LOGIN_APP ? ` (되돌리기는 ${LoginKit.ROLE.owner}만)` : ' (같은 서버에서 보안 코드만 바꿀 때는 [🔒코드변경])', ". ", LOGIN_APP ? '로그인 정보' : '보안 코드', "\xB7\uD83D\uDCE8 \uBB38\uC790 \uC218\uC2E0 \uAE30\uB85D\xB7\uC774 \uD3F0\uC758 \uD654\uBA74 \uC124\uC815\uC740 \uB123\uC9C0 \uC54A\uC544\uC694."), React.createElement("button", {
         onClick: downloadBackup,
         disabled: !!backupBusy,
         className: "w-full py-2.5 bg-emerald-700 text-white font-bold rounded-xl disabled:opacity-50",
@@ -24156,7 +24176,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       })), React.createElement("p", {
         className: "text-[0.625rem] text-slate-500 leading-relaxed hint"
       }, "\uD30C\uC77C\uC744 \uACE0\uB974\uBA74 \uBC14\uB85C \uBC14\uAFB8\uC9C0 \uC54A\uACE0, \uC9C0\uAE08 \uAC00\uACC4\uBD80\uC640 \uBE44\uAD50\uD55C \uAC74\uC218\uB97C \uBCF4\uC5EC \uC900 \uB4A4 \uD655\uC778\uD558\uBA74 \uBC14\uAFD4\uC694. \uBC31\uC5C5 \uD30C\uC77C\uC5D0\uB294 \uCE74\uB4DC \uB4A4 4\uC790\uB9AC\xB7\uACC4\uC88C\uBC88\uD638\xB7\uAE09\uC5EC \uB0B4\uC6A9\uC774 \uB4E4\uC5B4 \uC788\uC73C\uB2C8 \uC544\uBB34 \uB370\uB098 \uC62C\uB9AC\uC9C0 \uB9C8\uC138\uC694."));
-    })(), activeTab === 'cats' && !LOGIN_APP && React.createElement(UsagePanel, {
+    })(), activeTab === 'cats' && React.createElement(UsagePanel, {
       client: supabaseClient,
       load: loadAiUsage,
       Card: AiUsageCard
@@ -24665,7 +24685,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         },
         className: "px-4 py-2 bg-slate-800 text-slate-300 rounded-lg"
       }, "\uCDE8\uC18C")));
-    })()), !LOGIN_APP && React.createElement(React.Fragment, null, React.createElement("label", {
+    })()), React.createElement("label", {
       className: `block w-full bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl p-5 text-left text-white shadow-lg border border-indigo-400/40 ${isScanning ? 'opacity-60 pointer-events-none' : 'cursor-pointer active:opacity-80'}`
     }, React.createElement("div", {
       className: "flex items-center gap-3"
@@ -24677,7 +24697,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "text-[0.6875rem] text-indigo-100 mt-0.5"
     }, "\uCC0D\uAC70\uB098 \uC568\uBC94\uC5D0\uC11C \uC5EC\uB7EC \uC7A5(\uCD5C\uB300 ", SCAN_MAX_AUTO, "\uC7A5) \xB7 \uAE34 \uC601\uC218\uC99D \uB098\uB220 \uCC0D\uC740 \uAC83\uB3C4 \uC54C\uC544\uC11C \uD569\uCE68"))), React.createElement("div", {
       className: "flex flex-wrap gap-1 mt-3 text-[0.625rem]"
-    }, ['🧾 영수증', '📱 결제 앱 화면', '📩 카드 문자 캡처', '💰 입금 화면', '💼 급여명세서', '🏠 대출 화면', '🏦 적금·예금 화면'].map(t => React.createElement("span", {
+    }, ['🧾 영수증', '📱 결제 앱 화면', '📩 카드 문자 캡처', '💰 입금 화면', canUse('payslip') && '💼 급여명세서', canUse('loan') && '🏠 대출 화면', '🏦 적금·예금 화면'].filter(Boolean).map(t => React.createElement("span", {
       key: t,
       className: "bg-white/15 rounded-full px-2 py-0.5"
     }, t))), React.createElement("input", {
@@ -24699,10 +24719,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       "data-photo-edit": "1",
       disabled: isScanning,
       onChange: openPhotoEditor
-    }))), LOGIN_APP && React.createElement("p", {
-      className: "bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 leading-relaxed",
-      "data-no-photo": true
-    }, "\uD83D\uDCF7 \uC0AC\uC9C4 \uC77D\uAE30\uB294 \uC2DC\uD5D8\uD310\uC5D0 \uC544\uC9C1 \uC5C6\uC5B4\uC694."), React.createElement("button", {
+    })), React.createElement("button", {
       onClick: () => openManual('expense'),
       className: "block w-full bg-gradient-to-br from-slate-700 to-slate-800 rounded-2xl p-5 text-left text-white shadow-lg border border-slate-500/50 active:opacity-80"
     }, React.createElement("div", {
@@ -24758,9 +24775,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       accept: ".xls,.xlsx,.csv,.txt",
       className: "hidden",
       onChange: handleFileUpload
-    })))), !LOGIN_APP && !isScanning && !scanResult && !scanError && React.createElement(React.Fragment, null, React.createElement("p", {
+    })))), !isScanning && !scanResult && !scanError && React.createElement(React.Fragment, null, React.createElement("p", {
       className: "text-[0.6875rem] text-slate-500 px-1 leading-relaxed hint"
-    }, "\uD301: \uC601\uC218\uC99D\uC740 \uC804\uCCB4\uAC00 \uD654\uBA74\uC5D0 \uB4E4\uC5B4\uC624\uAC8C, \uBC1D\uC740 \uACF3\uC5D0\uC11C \uBC18\uB4EF\uD558\uAC8C \uCC0D\uC73C\uC138\uC694. \uAE34 \uC601\uC218\uC99D\uC740 \uC704\uC5D0\uC11C\uBD80\uD130 \uBA87 \uC904\uC529 \uACB9\uCE58\uAC8C \uB098\uB220 \uCC0D\uC5B4 \uD568\uAED8 \uACE0\uB974\uBA74 \uB429\uB2C8\uB2E4. \uC0AC\uC9C4\uC740 AI(Gemini)\uAC00 \uC77D\uC2B5\uB2C8\uB2E4 (\uBB34\uB8CC \uC0AC\uC6A9\uB7C9: \uC815\uD655 \uBAA8\uB378 \uD558\uB8E8 \uC57D 20\uC7A5, \uB118\uC73C\uBA74 \uBCF4\uC870 \uBAA8\uB378\uB85C \uC57D 500\uC7A5)."), !IS_IOS && React.createElement("p", {
+    }, "\uD301: \uC601\uC218\uC99D\uC740 \uC804\uCCB4\uAC00 \uD654\uBA74\uC5D0 \uB4E4\uC5B4\uC624\uAC8C, \uBC1D\uC740 \uACF3\uC5D0\uC11C \uBC18\uB4EF\uD558\uAC8C \uCC0D\uC73C\uC138\uC694. \uAE34 \uC601\uC218\uC99D\uC740 \uC704\uC5D0\uC11C\uBD80\uD130 \uBA87 \uC904\uC529 \uACB9\uCE58\uAC8C \uB098\uB220 \uCC0D\uC5B4 \uD568\uAED8 \uACE0\uB974\uBA74 \uB429\uB2C8\uB2E4. \uC0AC\uC9C4\uC740 AI(Gemini)\uAC00 \uC77D\uC2B5\uB2C8\uB2E4 (\uBB34\uB8CC \uC0AC\uC6A9\uB7C9: \uC815\uD655 \uBAA8\uB378 \uD558\uB8E8 \uC57D 20\uC7A5, \uB118\uC73C\uBA74 \uBCF4\uC870 \uBAA8\uB378\uB85C \uC57D 500\uC7A5)."), !IS_IOS && !LOGIN_APP && React.createElement("p", {
       className: "text-[0.6875rem] text-slate-500 px-1 leading-relaxed hint",
       "data-share-tip": true
     }, "\uD83D\uDCE4 \uACF5\uC720\uBC1B\uAE30 (\uC548\uB4DC\uB85C\uC774\uB4DC \uD648 \uD654\uBA74 \uC571): \uCE74\uB4DC \uBB38\uC790\uB97C \uAE38\uAC8C \uB20C\uB7EC [\uACF5\uC720] \u2192 \uBC11\uBE60\uC9C4\uB3C5\uC774\uBA74 \u270D\uFE0F \uC9C1\uC811 \uC785\uB825\uC5D0 \uCC44\uC6CC\uC9C0\uACE0, \uCEA1\uCC98\xB7\uC0AC\uC9C4\uC744 \uAC24\uB7EC\uB9AC\uC5D0\uC11C [\uACF5\uC720] \u2192 \uBC11\uBE60\uC9C4\uB3C5\uC774\uBA74 \uBC14\uB85C \uC77D\uC5B4\uC694. \uD655\uC778\uD55C \uB4A4 \uB4F1\uB85D\uB3FC\uC694."))), activeTab === 'stats' && React.createElement("div", {

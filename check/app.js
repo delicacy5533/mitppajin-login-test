@@ -123,14 +123,14 @@ function makeApp(env) {
     async ticket() { const t = await rpc('make_ticket', {}, null); s.draft.ticket = t; s.link = { of: 'ticket', title: '개설권 링크 (7일, 한 번만)', url: `${here()}#ticket=${t}` }; say('개설권을 만들었어요. 아래 만들기 칸에도 넣어 두었어요'); },
     async create() { const t = pickToken(s.draft.ticket, 'tic'); if (!t) throw new Error('개설권을 넣어 주세요'); s.fam = await rpc('create_family', { p_ticket: t, p_name: s.draft.name || '', p_member_key: s.draft.payer }, null); write(env.once, 'ticket', null); s.link = null; s.draft.ticket = ''; s.draft.name = ''; await load(); say('가계부를 만들었어요'); },
     async paste() { const t = pickToken(s.draft.invite, 'inv'); if (!t) throw new Error('초대 링크를 넣어 주세요'); write(env.once, 'invite', t); s.draft.invite = ''; await load(); },
-    async accept() { const r = await rpc('accept_invite', { p_token: s.offer.token }, null); write(env.once, 'invite', null); await load(); say(r === 'already' ? '이미 신청했거나 들어와 있는 가계부예요' : '신청했어요. 주인이 승인하면 장부가 보여요'); },
+    async accept() { const r = await rpc('accept_invite', { p_token: s.offer.token }, null); write(env.once, 'invite', null); await load(); say(r === 'already' ? '이미 신청했거나 들어와 있는 가계부예요' : '신청했어요. 관리자가 승인하면 장부가 보여요'); },
     async ignore() { write(env.once, 'invite', null); s.offer = null; },
     async invite() { const t = await rpc('make_invite', { p_member_key: s.draft.seat, p_email: s.draft.email || null }); s.link = { of: 'invite', title: '초대 링크 (48시간, 한 사람만)', url: `${here()}#invite=${t}` }; s.draft.email = ''; await load(); say('초대를 만들었어요. 지금만 보이니 바로 보내 주세요'); },
     async uninvite(id) { await rpc('cancel_invite', { p_id: id }); s.link = null; await load(); say('초대를 취소했어요'); },
     async share() { say(await env.share(s.link.url)); },
     async approve(id) { await rpc('decide_member', { p_user: id, p_ok: true }); await load(); say('승인했어요'); },
     async refuse(id) { await rpc('decide_member', { p_user: id, p_ok: false }); await load(); say('거절했어요'); },
-    async promote(id) { await rpc('update_member', { p_user: id, p_role: 'owner' }); await load(); say('주인으로 바꿨어요'); },
+    async promote(id) { await rpc('update_member', { p_user: id, p_role: 'owner' }); await load(); say('관리자로 바꿨어요'); },
     async demote(id) { await rpc('update_member', { p_user: id, p_role: 'member' }); await load(); say('구성원으로 바꿨어요'); },
     async remove(id) { const me = s.members.find((m) => m.user_id === id)?.me; if (!env.confirm(me ? '이 가계부에서 나갈까요?' : '내보낼까요? 넣은 내역은 남아요')) return; await rpc('remove_member', { p_user: id }); await load(); say(me ? '나왔어요' : '내보냈어요'); },
     async withdraw(id) { await rpc('withdraw_request', { p_family: id }, null); await load(); say('신청을 거뒀어요'); },
@@ -185,13 +185,13 @@ function makeApp(env) {
     let out = top + card('', row(esc(meta.full_name || meta.name || '이름 없음'), esc(s.me.email), btn('logout', '로그아웃')));
     if (s.offer) out += s.offer.error ? card('초대', `<p>${esc(s.offer.error)}</p>${btn('ignore', '닫기')}`, 'err')
       : card('초대', `<p><b>${esc(s.offer.family)}</b> 가계부에서 초대했어요.</p><p class="sub">보낸 사람: ${esc(s.offer.from || '이름 없음')}, ${when(s.offer.expires_at)}까지</p>${s.offer.for_me ? btn('accept', '들어가기 신청', '', 'main') : '<p class="no">다른 구글 계정에 보낸 초대예요.</p>'}${btn('ignore', '닫기')}`, 'note');
-    out += card('내 가계부', (s.families.map((x) => row(`<b>${esc(x.name)}</b> <span class="tag">${x.status === 'pending' ? '승인 기다림' : x.role === 'owner' ? '주인' : '구성원'}</span>`, x.closing_at ? `${when(x.closing_at)}에 지워져요` : '',
+    out += card('내 가계부', (s.families.map((x) => row(`<b>${esc(x.name)}</b> <span class="tag">${x.status === 'pending' ? '승인 기다림' : x.role === 'owner' ? '관리자' : '구성원'}</span>`, x.closing_at ? `${when(x.closing_at)}에 지워져요` : '',
       x.status === 'pending' ? btn('withdraw', '신청 거두기', x.family_id) : x.family_id === s.fam ? '<span class="tag">보는 중</span>' : btn('pick', '열기', x.family_id))).join('') || '<p class="sub">아직 없어요.</p>') + btn('reload', '새로 고침'));
     if (f && f.status === 'active') {
       out += card(`${f.name} 내역`, `<p class="sub">실시간: ${esc(s.live || '꺼짐')}</p>${s.spend.map((e) => row(esc(e.store), `${esc(e.date)}, ${esc(e.payer)}`, `<b>${esc(Number(e.amount).toLocaleString('ko-KR'))}원</b>${btn('drop', '지우기', e.id)}`)).join('') || '<p class="sub">아직 없어요.</p>'}<div class="two">${field('store', '가게', { max: 60 })}${field('amount', '금액', { num: true, max: 13 })}</div>${btn('add', '내역 넣기', '', 'main')}`);
-      out += card('구성원', s.members.map((m) => row(`${esc(m.name || '이름 없음')}${m.me ? ' (나)' : ''} <span class="tag">${m.status === 'pending' ? '승인 기다림' : m.role === 'owner' ? '주인' : '구성원'}</span>`, [m.member_key, m.email].filter(Boolean).map(esc).join(', '),
+      out += card('구성원', s.members.map((m) => row(`${esc(m.name || '이름 없음')}${m.me ? ' (나)' : ''} <span class="tag">${m.status === 'pending' ? '승인 기다림' : m.role === 'owner' ? '관리자' : '구성원'}</span>`, [m.member_key, m.email].filter(Boolean).map(esc).join(', '),
         m.status === 'pending' ? btn('approve', '승인', m.user_id) + btn('refuse', '거절', m.user_id, 'bad')
-          : (owner() ? (m.role === 'owner' ? btn('demote', '구성원으로', m.user_id) : btn('promote', '주인으로', m.user_id)) : '') + (m.me || owner() ? btn('remove', m.me ? '나가기' : '내보내기', m.user_id, 'bad') : ''))).join(''));
+          : (owner() ? (m.role === 'owner' ? btn('demote', '구성원으로', m.user_id) : btn('promote', '관리자로', m.user_id)) : '') + (m.me || owner() ? btn('remove', m.me ? '나가기' : '내보내기', m.user_id, 'bad') : ''))).join(''));
       if (owner()) out += card('가족 초대', `${s.invites.map((i) => row(`${esc(i.member_key || '자리 미정')} 초대`, `${i.email ? `${esc(i.email)}, ` : ''}${when(i.expires_at)}까지`, btn('uninvite', '취소', i.id))).join('')}${choose('seat', '장부에서 누구인가요', seats)}${field('email', '이 구글 계정만 받게 하기 (안 적어도 돼요)', { type: 'email' })}${btn('invite', '초대 링크 만들기', '', 'main')}${linkBox('invite')}`);
       out += card('막히는지 확인', `<p class="sub">남의 가계부를 보거나 고치는 일을 이 폰에서 직접 해 봐요.</p>${(s.checks || []).map((c) => row(esc(c.name), esc(c.got), c.ok ? '<b class="ok">막힘</b>' : '<b class="no">확인 필요</b>')).join('')}${btn('check', '해 보기', '', 'main')}`);
     }
