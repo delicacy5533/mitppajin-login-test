@@ -466,6 +466,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       dateStyle: 'medium',
       timeStyle: 'short'
     });
+    const firstOf = (ua, list) => (list.find(([re]) => re.test(ua)) || [])[1] || '';
+    const deviceName = d => {
+      const ua = String(d || '');
+      const box = firstOf(ua, [[/iPhone/, '아이폰'], [/iPad/, '아이패드'], [/Android/, '안드로이드'], [/Windows/, '윈도우'], [/Macintosh/, '맥'], [/Linux/, '리눅스']]) || '알 수 없는 기기';
+      const app = firstOf(ua, [[/KAKAOTALK/i, '카카오톡'], [/Edg(A|iOS)?\//, '엣지'], [/SamsungBrowser/, '삼성 인터넷'], [/Whale/, '웨일'], [/Firefox|FxiOS/, '파이어폭스'], [/Chrome|CriOS/, '크롬'], [/Safari/, '사파리']]);
+      return app ? `${box} · ${app}` : box;
+    };
     const inApp = () => {
       const ua = navigator.userAgent || '';
       return /KAKAOTALK/i.test(ua) ? 'kakao' : /Instagram|FBAN|FBAV|\bLine\/|NAVER\(inapp/i.test(ua) ? 'other' : '';
@@ -970,7 +977,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         "data-login-row": true
       }, React.createElement("p", {
         className: "text-slate-300"
-      }, (String(l.device).match(/iPhone|iPad|Android|Windows|Macintosh|Linux/) || ['알 수 없는 기기'])[0], l.here ? ' (지금 이 기기)' : '', React.createElement("br", null), React.createElement("span", {
+      }, deviceName(l.device), l.here ? ' (지금 이 기기)' : '', React.createElement("br", null), React.createElement("span", {
         className: "text-slate-500"
       }, "\uB9C8\uC9C0\uB9C9 \uC0AC\uC6A9 ", when(l.last_seen))), !l.here && React.createElement(Mini, {
         act: "end-login",
@@ -1106,7 +1113,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 1 · c4549acd5a';
+  const APP_LABEL = '시험 2 · 978b477d6d';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4008,6 +4015,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 2",
+    "title": "첫 화면 확인 뒤 고침",
+    "date": "2026-12-30",
+    "changes": ["[👪가족] 로그인한 기기에 안드로이드 · 크롬처럼 기기와 브라우저 이름이 보여요 (예전: Linux).", "분류를 정하지 않은 내역의 세부 분류가 미분류로 보여요 (예전: 외식/회식)."]
+  }, {
     "version": "시험 1",
     "title": "구글 로그인과 가족 초대",
     "date": "2026-12-30",
@@ -22585,7 +22597,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "text-xs text-slate-400"
     }, searching ? `"${listQuery.trim()}"에 맞는 내역이 없습니다.` : `${periodLabel}에 등록된 ${kindFilter === '전체' ? '' : kindFilter + ' '}내역이 없습니다.`)), listShown.map(item => {
       const rowCats = isIncome(item) ? incomeCategories : categories;
-      const matchedCat = rowCats.find(c => c.name === item.category) || rowCats[0];
+      const matchedCat = rowCats.find(c => c.name === item.category);
+      const rowSub = item.sub_category || '미분류',
+        rowSubs = matchedCat ? matchedCat.subs : [];
       const isEditing = editingId === item.id;
       return React.createElement("div", {
         key: item.id,
@@ -22765,12 +22779,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, c.name)), !isIncome(item) && React.createElement("option", {
         value: "__new_cat__"
       }, "\uFF0B \uC0C8 \uB300\uBD84\uB958\u2026")), React.createElement("select", {
-        value: item.sub_category || '',
+        value: rowSub,
         onChange: e => {
           if (!openCatAdder(e.target.value, item.id, item.category)) changeRowCategory(item, item.category, e.target.value);
         },
         className: "bg-indigo-950/80 text-indigo-300 text-xs px-1.5 py-0.5 rounded border border-indigo-700/50"
-      }, (matchedCat?.subs || ['미분류']).map(s => React.createElement("option", {
+      }, !rowSubs.includes(rowSub) && React.createElement("option", {
+        value: rowSub
+      }, rowSub), rowSubs.map(s => React.createElement("option", {
         key: s,
         value: s
       }, s)), matchedCat && !isIncome(item) && React.createElement("option", {

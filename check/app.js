@@ -137,7 +137,7 @@ function makeApp(env) {
     async add() {
       const amount = Number(String(s.draft.amount || '').replace(/[,\s원]/g, ''));
       if (!s.draft.store || !Number.isInteger(amount) || !amount || Math.abs(amount) > 2e9) throw new Error('가게와 금액을 넣어 주세요');
-      await send('/rest/v1/expenses', { fam: s.fam, headers: { prefer: 'return=minimal' }, body: { id: `t_${b64(env.random(12))}`, family_code: s.fam, date: env.clock(true), store: s.draft.store, amount, payer: s.members.find((m) => m.me)?.member_key || '남편' } });
+      await send('/rest/v1/expenses', { fam: s.fam, headers: { prefer: 'return=minimal' }, body: { id: `t_${b64(env.random(12))}`, family_code: s.fam, date: env.clock(true), store: s.draft.store, amount, category: '기타', sub_category: '미분류', payer: s.members.find((m) => m.me)?.member_key || '남편' } });
       s.draft.store = ''; s.draft.amount = ''; room.tell(); await load(); say('내역을 넣었어요');
     },
     async drop(id) { await send(`/rest/v1/expenses?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', fam: s.fam }); room.tell(); await load(); say('내역을 지웠어요'); },
@@ -197,7 +197,7 @@ function makeApp(env) {
     }
     out += card('가계부 만들기', s.open.create || !s.families.length ? `${field('ticket', '개설권 (운영자가 준 링크)', { hint: 'tic_…' })}${field('name', '가계부 이름', { max: 30 })}${choose('payer', '나는 장부에서', seats.slice(0, 2))}${btn('create', '만들기', '', 'main')}${btn('ticket', '운영자: 개설권 만들기')}${linkBox('ticket')}` : btn('toggle', '펼치기', 'create'));
     out += card('초대 링크 넣기', s.open.paste ? `${field('invite', '받은 링크')}${btn('paste', '확인', '', 'main')}` : btn('toggle', '펼치기', 'paste'));
-    out += card('내 계정', `${(s.logins || []).map((l) => row(`${esc((l.device.match(/iPhone|iPad|Android|Windows|Macintosh|Linux/) || ['알 수 없는 기기'])[0])}${l.here ? ' (지금 이 기기)' : ''}`, `마지막 사용 ${when(l.last_seen)}`, l.here ? '' : btn('endLogin', '끊기', l.id, 'bad'))).join('')}${btn('logins', s.logins ? '로그인한 기기 접기' : '로그인한 기기 보기')} ${f && owner() ? (f.closing_at ? btn('keep', '가계부 지우기 취소') : btn('dissolve', '가계부 지우기', '', 'bad')) : ''} ${btn('bye', '내 계정 지우기', '', 'bad')}`);
+    out += card('내 계정', `${(s.logins || []).map((l) => row(`${esc(['iPhone', 'iPad', 'Android', 'Windows', 'Macintosh', 'Linux'].find((x) => l.device.includes(x)) || '알 수 없는 기기')}${l.here ? ' (지금 이 기기)' : ''}`, `마지막 사용 ${when(l.last_seen)}`, l.here ? '' : btn('endLogin', '끊기', l.id, 'bad'))).join('')}${btn('logins', s.logins ? '로그인한 기기 접기' : '로그인한 기기 보기')} ${f && owner() ? (f.closing_at ? btn('keep', '가계부 지우기 취소') : btn('dissolve', '가계부 지우기', '', 'bad')) : ''} ${btn('bye', '내 계정 지우기', '', 'bad')}`);
     return out;
   }
   const show = () => env.show(html());
