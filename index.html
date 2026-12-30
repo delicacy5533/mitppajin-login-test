@@ -12,7 +12,7 @@
   @media (prefers-color-scheme: dark) { :root { --bg: #12161b; --card: #1b2129; --line: #303945; --text: #e8edf2; --sub: #9aa7b5; --main: #6ea0ff; --bad: #ff8a7a; --good: #5fd39b; --soft: #252d37; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
-  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 64px; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 120px; }
   h1 { font-size: 20px; margin: 4px 0; } h2 { font-size: 16px; margin: 0 0 8px; }
   p { margin: 4px 0; } .sub { color: var(--sub); font-size: 14px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; }
@@ -29,12 +29,13 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .link { background: var(--soft); border-radius: 10px; padding: 10px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; user-select: all; }
   .note { border-left: 4px solid var(--main); } .err { border-left: 4px solid var(--bad); } .ok { color: var(--good); } .no { color: var(--bad); }
+  .say { position: fixed; z-index: 1; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(528px, calc(100% - 32px)); margin: 0; box-shadow: 0 4px 16px rgb(0 0 0 / .25); }   /* 어디까지 내려가 있어도 보이게 */
   .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; color: var(--sub); white-space: nowrap; }
 </style>
 </head>
 <body>
 <main id="app" aria-live="polite"><p class="sub">여는 중…</p></main>
 <noscript>자바스크립트를 켜야 볼 수 있어요.</noscript>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

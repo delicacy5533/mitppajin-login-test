@@ -119,12 +119,12 @@ function makeApp(env) {
     async pick(id) { s.fam = id; s.link = null; s.checks = null; await load(); },
     async reload() { await load(); say('새로 불러왔어요'); },
     toggle(k) { s.open[k] = !s.open[k]; },
-    async ticket() { const t = await rpc('make_ticket', {}, null); s.draft.ticket = t; s.link = { title: '개설권 링크 (7일, 한 번만)', url: `${here()}#ticket=${t}` }; say('개설권을 만들었어요. 아래 만들기 칸에도 넣어 두었어요'); },
-    async create() { const t = pickToken(s.draft.ticket, 'tic'); if (!t) throw new Error('개설권을 넣어 주세요'); s.fam = await rpc('create_family', { p_ticket: t, p_name: s.draft.name || '', p_member_key: s.draft.payer }, null); write(env.once, 'ticket', null); s.draft.ticket = ''; s.draft.name = ''; await load(); say('가계부를 만들었어요'); },
+    async ticket() { const t = await rpc('make_ticket', {}, null); s.draft.ticket = t; s.link = { of: 'ticket', title: '개설권 링크 (7일, 한 번만)', url: `${here()}#ticket=${t}` }; say('개설권을 만들었어요. 아래 만들기 칸에도 넣어 두었어요'); },
+    async create() { const t = pickToken(s.draft.ticket, 'tic'); if (!t) throw new Error('개설권을 넣어 주세요'); s.fam = await rpc('create_family', { p_ticket: t, p_name: s.draft.name || '', p_member_key: s.draft.payer }, null); write(env.once, 'ticket', null); s.link = null; s.draft.ticket = ''; s.draft.name = ''; await load(); say('가계부를 만들었어요'); },
     async paste() { const t = pickToken(s.draft.invite, 'inv'); if (!t) throw new Error('초대 링크를 넣어 주세요'); write(env.once, 'invite', t); s.draft.invite = ''; await load(); },
     async accept() { const r = await rpc('accept_invite', { p_token: s.offer.token }, null); write(env.once, 'invite', null); await load(); say(r === 'already' ? '이미 신청했거나 들어와 있는 가계부예요' : '신청했어요. 주인이 승인하면 장부가 보여요'); },
     async ignore() { write(env.once, 'invite', null); s.offer = null; },
-    async invite() { const t = await rpc('make_invite', { p_member_key: s.draft.seat, p_email: s.draft.email || null }); s.link = { title: '초대 링크 (48시간, 한 사람만)', url: `${here()}#invite=${t}` }; s.draft.email = ''; await load(); say('초대를 만들었어요. 지금만 보이니 바로 보내 주세요'); },
+    async invite() { const t = await rpc('make_invite', { p_member_key: s.draft.seat, p_email: s.draft.email || null }); s.link = { of: 'invite', title: '초대 링크 (48시간, 한 사람만)', url: `${here()}#invite=${t}` }; s.draft.email = ''; await load(); say('초대를 만들었어요. 지금만 보이니 바로 보내 주세요'); },
     async uninvite(id) { await rpc('cancel_invite', { p_id: id }); s.link = null; await load(); say('초대를 취소했어요'); },
     async share() { say(await env.share(s.link.url)); },
     async approve(id) { await rpc('decide_member', { p_user: id, p_ok: true }); await load(); say('승인했어요'); },
@@ -167,12 +167,13 @@ function makeApp(env) {
   const choose = (k, label, list) => `<label>${esc(label)}<select data-f="${k}">${list.map(([v, n]) => `<option value="${esc(v)}"${s.draft[k] === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
   const card = (title, body, cls = '') => `<section class="card ${cls}">${title ? `<h2>${esc(title)}</h2>` : ''}${body}</section>`;
   const row = (main, sub, right = '') => `<div class="row"><div>${main}${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="acts">${right}</div></div>`;
+  const linkBox = (of) => (s.link?.of === of ? `<p><b>${esc(s.link.title)}</b></p><div class="link">${esc(s.link.url)}</div>${btn('share', '이 링크 보내기', '', 'main')}` : '');   // 누른 단추 바로 아래
   const when = (t) => esc(new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' }));
   const seats = [['남편', '남편'], ['아내', '아내'], ['', '나중에 정하기']];
 
   function html() {
     const top = `<h1>밑빠진독 로그인 시험</h1><p class="sub">지어낸 내용만 넣어 주세요. 지금 쓰는 가계부와 이어지지 않아요.</p>`
-      + (s.msg ? card('', `<p>${esc(s.msg.text)}</p>`, s.msg.bad ? 'err' : 'note') : '');
+      + (s.msg ? card('', `<p>${esc(s.msg.text)}</p>`, s.msg.bad ? 'say err' : 'say note') : '');
     if (!s.me) {
       const inApp = /KAKAOTALK/i.test(env.ua) ? 'kakao' : /Instagram|FBAN|FBAV|\bLine\/|NAVER\(inapp/i.test(env.ua) ? 'other' : '';
       const invited = read(env.once, 'invite') ? '<p>초대를 받으셨어요. 로그인하면 어느 가계부인지 보여 드려요.</p>' : '';
@@ -183,7 +184,6 @@ function makeApp(env) {
     let out = top + card('', row(esc(meta.full_name || meta.name || '이름 없음'), esc(s.me.email), btn('logout', '로그아웃')));
     if (s.offer) out += s.offer.error ? card('초대', `<p>${esc(s.offer.error)}</p>${btn('ignore', '닫기')}`, 'err')
       : card('초대', `<p><b>${esc(s.offer.family)}</b> 가계부에서 초대했어요.</p><p class="sub">보낸 사람: ${esc(s.offer.from || '이름 없음')}, ${when(s.offer.expires_at)}까지</p>${s.offer.for_me ? btn('accept', '들어가기 신청', '', 'main') : '<p class="no">다른 구글 계정에 보낸 초대예요.</p>'}${btn('ignore', '닫기')}`, 'note');
-    if (s.link) out += card(s.link.title, `<div class="link">${esc(s.link.url)}</div>${btn('share', '보내기', '', 'main')}`, 'note');
     out += card('내 가계부', (s.families.map((x) => row(`<b>${esc(x.name)}</b> <span class="tag">${x.status === 'pending' ? '승인 기다림' : x.role === 'owner' ? '주인' : '구성원'}</span>`, x.closing_at ? `${when(x.closing_at)}에 지워져요` : '',
       x.status === 'pending' ? btn('withdraw', '신청 거두기', x.family_id) : x.family_id === s.fam ? '<span class="tag">보는 중</span>' : btn('pick', '열기', x.family_id))).join('') || '<p class="sub">아직 없어요.</p>') + btn('reload', '새로 고침'));
     if (f && f.status === 'active') {
@@ -191,10 +191,10 @@ function makeApp(env) {
       out += card('구성원', s.members.map((m) => row(`${esc(m.name || '이름 없음')}${m.me ? ' (나)' : ''} <span class="tag">${m.status === 'pending' ? '승인 기다림' : m.role === 'owner' ? '주인' : '구성원'}</span>`, [m.member_key, m.email].filter(Boolean).map(esc).join(', '),
         m.status === 'pending' ? btn('approve', '승인', m.user_id) + btn('refuse', '거절', m.user_id, 'bad')
           : (owner() ? (m.role === 'owner' ? btn('demote', '구성원으로', m.user_id) : btn('promote', '주인으로', m.user_id)) : '') + (m.me || owner() ? btn('remove', m.me ? '나가기' : '내보내기', m.user_id, 'bad') : ''))).join(''));
-      if (owner()) out += card('가족 초대', `${s.invites.map((i) => row(`${esc(i.member_key || '자리 미정')} 초대`, `${i.email ? `${esc(i.email)}, ` : ''}${when(i.expires_at)}까지`, btn('uninvite', '취소', i.id))).join('')}${choose('seat', '장부에서 누구인가요', seats)}${field('email', '이 구글 계정만 받게 하기 (안 적어도 돼요)', { type: 'email' })}${btn('invite', '초대 링크 만들기', '', 'main')}`);
+      if (owner()) out += card('가족 초대', `${s.invites.map((i) => row(`${esc(i.member_key || '자리 미정')} 초대`, `${i.email ? `${esc(i.email)}, ` : ''}${when(i.expires_at)}까지`, btn('uninvite', '취소', i.id))).join('')}${choose('seat', '장부에서 누구인가요', seats)}${field('email', '이 구글 계정만 받게 하기 (안 적어도 돼요)', { type: 'email' })}${btn('invite', '초대 링크 만들기', '', 'main')}${linkBox('invite')}`);
       out += card('막히는지 확인', `<p class="sub">남의 가계부를 보거나 고치는 일을 이 폰에서 직접 해 봐요.</p>${(s.checks || []).map((c) => row(esc(c.name), esc(c.got), c.ok ? '<b class="ok">막힘</b>' : '<b class="no">확인 필요</b>')).join('')}${btn('check', '해 보기', '', 'main')}`);
     }
-    out += card('가계부 만들기', s.open.create || !s.families.length ? `${field('ticket', '개설권 (운영자가 준 링크)', { hint: 'tic_…' })}${field('name', '가계부 이름', { max: 30 })}${choose('payer', '나는 장부에서', seats.slice(0, 2))}${btn('create', '만들기', '', 'main')}${btn('ticket', '운영자: 개설권 만들기')}` : btn('toggle', '펼치기', 'create'));
+    out += card('가계부 만들기', s.open.create || !s.families.length ? `${field('ticket', '개설권 (운영자가 준 링크)', { hint: 'tic_…' })}${field('name', '가계부 이름', { max: 30 })}${choose('payer', '나는 장부에서', seats.slice(0, 2))}${btn('create', '만들기', '', 'main')}${btn('ticket', '운영자: 개설권 만들기')}${linkBox('ticket')}` : btn('toggle', '펼치기', 'create'));
     out += card('초대 링크 넣기', s.open.paste ? `${field('invite', '받은 링크')}${btn('paste', '확인', '', 'main')}` : btn('toggle', '펼치기', 'paste'));
     out += card('내 계정', `${(s.logins || []).map((l) => row(`${esc((l.device.match(/iPhone|iPad|Android|Windows|Macintosh|Linux/) || ['알 수 없는 기기'])[0])}${l.here ? ' (지금 이 기기)' : ''}`, `마지막 사용 ${when(l.last_seen)}`, l.here ? '' : btn('endLogin', '끊기', l.id, 'bad'))).join('')}${btn('logins', s.logins ? '로그인한 기기 접기' : '로그인한 기기 보기')} ${f && owner() ? (f.closing_at ? btn('keep', '가계부 지우기 취소') : btn('dissolve', '가계부 지우기', '', 'bad')) : ''} ${btn('bye', '내 계정 지우기', '', 'bad')}`);
     return out;
