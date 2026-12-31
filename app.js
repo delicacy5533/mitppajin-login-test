@@ -615,10 +615,42 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"
     }, rest)));
     const Note = () => S.msg ? React.createElement("p", {
-      role: "status",
+      role: S.msg.bad ? 'alert' : 'status',
       "data-login-msg": true,
-      className: `rounded-xl p-3 text-xs leading-relaxed border ${S.msg.bad ? 'bg-rose-950/50 border-rose-700/60 text-rose-200' : 'bg-emerald-950/40 border-emerald-700/60 text-emerald-200'}`
+      className: `sticky bottom-2 z-10 rounded-xl p-3 text-sm font-bold leading-relaxed border shadow-xl ${S.msg.bad ? 'bg-rose-950 border-rose-600 text-rose-100' : 'bg-emerald-950 border-emerald-600 text-emerald-100'}`
     }, S.msg.text) : null;
+    const Ask = ({
+      ask,
+      close
+    }) => ask ? React.createElement("div", {
+      className: "fixed inset-0 z-[70] bg-black/70 flex items-center justify-center p-4 text-xs",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": ask.title,
+      "data-ask": true
+    }, React.createElement("div", {
+      className: "bg-slate-900 border border-rose-700 rounded-2xl p-4 max-w-sm w-full space-y-3 max-h-[80vh] overflow-y-auto shadow-xl"
+    }, React.createElement("p", {
+      className: "font-bold text-white text-base"
+    }, ask.title), React.createElement("div", {
+      className: "text-slate-200 text-sm leading-relaxed"
+    }, ask.body), React.createElement("div", {
+      className: "flex gap-2"
+    }, React.createElement("button", {
+      type: "button",
+      "data-act": "no",
+      onClick: close,
+      className: `${BIG} bg-slate-800 text-slate-200`
+    }, ask.go ? '그만두기' : '알겠어요'), ask.go && React.createElement("button", {
+      type: "button",
+      "data-act": "yes",
+      disabled: S.busy,
+      onClick: () => {
+        close();
+        ask.go();
+      },
+      className: `${BIG} ${ask.good ? 'bg-indigo-600' : 'bg-rose-700'} text-white`
+    }, ask.label)))) : null;
     const Shell = ({
       title,
       children
@@ -637,7 +669,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, title), TRIAL && React.createElement("p", {
       className: "text-[0.6875rem] text-amber-200",
       "data-test-note": true
-    }, TRIAL)), React.createElement(Note, null), children));
+    }, TRIAL)), children, React.createElement(Note, null)));
     function LoginScreen() {
       const app = inApp(),
         invited = !!read(tabBox, 'invite');
@@ -1078,7 +1110,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         disabled: S.busy || stuck.length > 0,
         onClick: () => setAsk(true),
         className: `${BIG} bg-rose-700 text-white`
-      }, "\uACC4\uC815 \uC9C0\uC6B0\uAE30"), React.createElement(Soft, {
+      }, !stuck.length ? '계정 지우기' : stuck.some(f => f.others.length) ? `먼저 다른 분을 ${asRole('owner')} 올려 주세요` : '먼저 위의 칸을 확인해 주세요'), React.createElement(Soft, {
         act: "back",
         onClick: () => goPage('')
       }, "\uC9C0\uC6B0\uC9C0 \uC54A\uACE0 \uB3CC\uC544\uAC00\uAE30"));
@@ -1148,12 +1180,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         if (current()) await refresh();
         return text;
       });
-      const sure = (title, body, label, go) => setAsk({
+      const sure = (title, body, label, go, good) => setAsk({
         title,
         body,
         label,
-        go
+        go,
+        good
       });
+      const handOver = `${josa(ROLE.owner, '이', '가')} 나 혼자예요. 나가거나 계정을 지우려면 먼저 위의 함께 쓰는 사람에서 다른 분을 ${asRole('owner')} 올려 주세요.`;
+      const bySelf = (title, body, label, go) => alone ? setAsk({
+        title: `먼저 ${josa(ROLE.owner, '을', '를')} 넘겨 주세요`,
+        body: handOver
+      }) : sure(title, body, label, go);
       const box = 'bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2';
       return React.createElement("div", {
         className: "fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center sm:p-4",
@@ -1168,28 +1206,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onClick: onClose,
         "aria-label": "\uB2EB\uAE30",
         className: "text-slate-300 px-3 py-1 text-base"
-      }, "\u2715")), React.createElement(Note, null), ask && React.createElement("div", {
-        className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 space-y-2",
-        "data-ask": true
-      }, React.createElement("p", {
-        className: "font-bold text-rose-100 text-sm"
-      }, ask.title), React.createElement("div", {
-        className: "text-rose-100/90 leading-relaxed"
-      }, ask.body), React.createElement("div", {
-        className: "flex gap-2 justify-end"
-      }, React.createElement(Mini, {
-        act: "no",
-        onClick: () => setAsk(null)
-      }, "\uADF8\uB9CC\uB450\uAE30"), React.createElement("button", {
-        type: "button",
-        "data-act": "yes",
-        disabled: S.busy,
-        onClick: () => {
-          setAsk(null);
-          ask.go();
-        },
-        className: `${MINI} bg-rose-700 text-white`
-      }, ask.label))), members.filter(m => m.status === 'pending').map(m => React.createElement("div", {
+      }, "\u2715")), React.createElement(Ask, {
+        ask: ask,
+        close: () => setAsk(null)
+      }), members.filter(m => m.status === 'pending').map(m => React.createElement("div", {
         key: m.user_id,
         className: "bg-amber-950/40 border border-amber-700/60 rounded-xl p-3 space-y-2",
         "data-pending": true
@@ -1339,7 +1359,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           }, null);
           await load();
           return '사진 읽기를 켰어요';
-        }))
+        }), true)
       }, S.consent.photo ? '사진 읽기 끄기' : '사진 읽기 켜기'), React.createElement(Mini, {
         act: "more",
         onClick: () => setMore(!more)
@@ -1371,12 +1391,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, "\uB04A\uAE30"))), more && alone && React.createElement("p", {
         className: "text-amber-200 leading-relaxed border-t border-slate-800 pt-2",
         "data-hand-over": true
-      }, josa(ROLE.owner, '이', '가'), " \uB098 \uD63C\uC790\uC608\uC694. \uB098\uAC00\uAC70\uB098 \uACC4\uC815\uC744 \uC9C0\uC6B0\uB824\uBA74 \uBA3C\uC800 \uC704\uC758 \uD568\uAED8 \uC4F0\uB294 \uC0AC\uB78C\uC5D0\uC11C \uB2E4\uB978 \uBD84\uC744 ", asRole('owner'), " \uC62C\uB824 \uC8FC\uC138\uC694."), more && React.createElement("div", {
+      }, handOver), more && React.createElement("div", {
         className: "flex gap-1.5 flex-wrap border-t border-slate-800 pt-2"
       }, React.createElement(Mini, {
         act: "leave",
         bad: true,
-        onClick: () => sure('이 가계부에서 나갈까요?', '이 폰에서 가계부가 닫혀요. 내가 넣은 내역은 남고, 다시 들어오려면 초대를 받아야 해요.', '나가기', () => change('remove_member', {
+        onClick: () => bySelf('이 가계부에서 나갈까요?', '이 폰에서 가계부가 닫혀요. 내가 넣은 내역은 남고, 다시 들어오려면 초대를 받아야 해요.', '나가기', () => change('remove_member', {
           p_user: S.me.id
         }, '나왔어요'))
       }, "\uAC00\uACC4\uBD80\uC5D0\uC11C \uB098\uAC00\uAE30"), owner && (f.closing_at ? React.createElement(Mini, {
@@ -1391,12 +1411,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, "\uAC00\uACC4\uBD80 \uC9C0\uC6B0\uAE30")), React.createElement(Mini, {
         act: "bye",
         bad: true,
-        onClick: () => sure('내 계정을 지울까요?', '모든 가계부에서 나가고 로그인 정보가 지워져요. 함께 쓰던 장부의 내역은 남아요. 되돌릴 수 없어요.', '계정 지우기', () => run(async () => {
+        onClick: () => bySelf('내 계정을 지울까요?', '모든 가계부에서 나가고 로그인 정보가 지워져요. 함께 쓰던 장부의 내역은 남아요. 되돌릴 수 없어요.', '계정 지우기', () => run(async () => {
           await rpc('delete_my_account', {}, null);
           room.tell();
           forget('계정을 지웠어요', false);
         }))
-      }, "\uB0B4 \uACC4\uC815 \uC9C0\uC6B0\uAE30")))));
+      }, "\uB0B4 \uACC4\uC815 \uC9C0\uC6B0\uAE30"))), React.createElement(Note, null)));
     }
     const smsUrl = () => `${SUPABASE_URL}/rest/v1/rpc/ingest_sms`;
     const smsHead = key => `apikey: ${SUPABASE_KEY}\nContent-Type: text/plain\nx-device-key: ${key}`;
@@ -1505,36 +1525,25 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, "\u2715")), TRIAL_SMS && React.createElement("p", {
         className: "text-amber-200 leading-relaxed",
         "data-sms-test-note": true
-      }, TRIAL_SMS), React.createElement(Note, null), ask && React.createElement("div", {
-        className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 space-y-2",
-        "data-ask": true
-      }, React.createElement("p", {
-        className: "font-bold text-rose-100 text-sm"
-      }, ask.name || '이 기기', " \uC5F0\uACB0\uC744 \uB04A\uC744\uAE4C\uC694?"), React.createElement("p", {
-        className: "text-rose-100/90 leading-relaxed"
-      }, "\uADF8 \uD3F0\uC774 \uBCF4\uB0B4\uB294 \uBB38\uC790\uAC00 \uBC14\uB85C \uB9C9\uD600\uC694. \uB4E4\uC5B4\uC628 \uB0B4\uC5ED\uC740 \uB0A8\uACE0, \uB2E4\uC2DC \uC4F0\uB824\uBA74 \uC0C8\uB85C \uC5F0\uACB0\uD574\uC57C \uD574\uC694."), React.createElement("div", {
-        className: "flex gap-2 justify-end"
-      }, React.createElement(Mini, {
-        act: "no",
-        onClick: () => setAsk(null)
-      }, "\uADF8\uB9CC\uB450\uAE30"), React.createElement("button", {
-        type: "button",
-        "data-act": "yes",
-        disabled: S.busy,
-        onClick: () => {
-          const d = ask;
-          setAsk(null);
-          if (made && made.id === d.id) setMade(null);
-          run(async () => {
-            await rpc('revoke_device_key', {
-              p_id: d.id
+      }, TRIAL_SMS), React.createElement(Ask, {
+        close: () => setAsk(null),
+        ask: ask && {
+          title: `${ask.name || '이 기기'} 연결을 끊을까요?`,
+          body: '그 폰이 보내는 문자가 바로 막혀요. 들어온 내역은 남고, 다시 쓰려면 새로 연결해야 해요.',
+          label: '끊기',
+          go: () => {
+            const d = ask;
+            if (made && made.id === d.id) setMade(null);
+            run(async () => {
+              await rpc('revoke_device_key', {
+                p_id: d.id
+              });
+              await refresh();
+              return '연결을 끊었어요';
             });
-            await refresh();
-            return '연결을 끊었어요';
-          });
-        },
-        className: `${MINI} bg-rose-700 text-white`
-      }, "\uB04A\uAE30"))), React.createElement("button", {
+          }
+        }
+      }), React.createElement("button", {
         type: "button",
         onClick: onLog,
         "data-act": "sms-log",
@@ -1651,7 +1660,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       }, "\uB2E4\uB978 \uD3F0 \uC5F0\uACB0\uD558\uAE30")), React.createElement("p", {
         className: "text-slate-400 leading-relaxed"
-      }, "\uBB38\uC790 \uAE00\uC740 \uC11C\uBC84\uAC00 \uC77D\uACE0 \uBC14\uB85C \uBC84\uB824\uC694. \uAE08\uC561, \uAC00\uAC8C, \uB0A0\uC9DC, \uCE74\uB4DC \uB4A4 4\uC790\uB9AC\uB9CC 60\uC77C \uB3D9\uC548 \uAE30\uB85D\uC5D0 \uB0A8\uC544\uC694. \uC7A5\uBD80\uC5D0 \uC801\uD78C \uB0B4\uC5ED\uC740 \uADF8 \uB4A4\uC5D0\uB3C4 \uADF8\uB300\uB85C \uC788\uC5B4\uC694.")));
+      }, "\uBB38\uC790 \uAE00\uC740 \uC11C\uBC84\uAC00 \uC77D\uACE0 \uBC14\uB85C \uBC84\uB824\uC694. \uAE08\uC561, \uAC00\uAC8C, \uB0A0\uC9DC, \uCE74\uB4DC \uB4A4 4\uC790\uB9AC\uB9CC 60\uC77C \uB3D9\uC548 \uAE30\uB85D\uC5D0 \uB0A8\uC544\uC694. \uC7A5\uBD80\uC5D0 \uC801\uD78C \uB0B4\uC5ED\uC740 \uADF8 \uB4A4\uC5D0\uB3C4 \uADF8\uB300\uB85C \uC788\uC5B4\uC694."), React.createElement(Note, null)));
     }
     const day = t => new Date(t).toLocaleDateString('ko-KR', {
       timeZone: 'Asia/Seoul',
@@ -1778,7 +1787,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 5 · b9f873823e';
+  const APP_LABEL = '시험 6 · 36dfe4ea4d';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
