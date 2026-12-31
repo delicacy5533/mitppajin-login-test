@@ -56,4 +56,4 @@
     /* 숫자 칸 세 개(자산·대출·순자산 등)는 한 줄씩: 이름 왼쪽 · 숫자 오른쪽 (숫자가 두 줄로 끊기지 않게) */
     html.big .big-rows { grid-template-columns: 1fr !important; gap: 0.375rem !important; }
     html.big .big-rows > * { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; text-align: left; }
-  
+  html.still{height:100%;overflow:hidden}html.still body{height:calc(100% - 4px);overflow-x:hidden;overflow-y:auto}

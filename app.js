@@ -14,6 +14,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setFamily: id => {
         fam = id ? id.slice(4, 16) : '';
       },
+      keepOnly: ids => {
+        const ok = ['-', ...ids.map(id => id.slice(4, 16))],
+          old = keys().filter(k => k.startsWith(head) && !PHONE_KEYS.includes(k.slice(head.length)) && !ok.includes(k.slice(head.length).split(':')[0]));
+        old.forEach(k => box.removeItem(k));
+        return old.length > 0;
+      },
       wipe: id => {
         const h = id ? `${head}${id.slice(4, 16)}:` : head;
         keys().filter(k => k.startsWith(h) && (id || ![`${head}UI_SIZE`, `${head}UI_MODE_PICKED`].includes(k))).forEach(k => box.removeItem(k));
@@ -429,7 +435,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
         throw e;
       }
-      const before = S.fam;
+      const before = S.fam || read(phoneBox, 'fam');
       Object.assign(S, {
         me: {
           id: me.id,
@@ -448,13 +454,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         server
       });
       pickFam();
-      if (before && S.fam !== before) {
-        localStorage.wipe(before);
-        S.msg = {
-          text: '그 가계부에서 나왔거나 내보내졌어요',
-          bad: true
-        };
-      }
+      if (localStorage.keepOnly(active().map(f => f.family_id))) appLogClear();
+      if (before && S.fam !== before) S.msg = {
+        text: '그 가계부에서 나왔거나 내보내졌어요',
+        bad: true
+      };
       const inv = read(tabBox, 'invite');
       S.offer = inv ? {
         token: inv,
@@ -1787,7 +1791,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 6 · 36dfe4ea4d';
+  const APP_LABEL = '시험 7 · 43c64c2650';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4689,6 +4693,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 7",
+    "title": "폰에 남는 사본과 엣지 화면",
+    "date": "2026-12-31",
+    "changes": ["없어졌거나 나온 가계부의 사본이 폰에 남지 않아요. 앱을 닫아 둔 사이에 바뀌었어도 다음에 열 때 지워요.", "안드로이드 엣지에서 아래로 내릴 때 위에 빈칸이 생기고 아래 메뉴가 사라지던 것을 고쳤어요. 주소창이 늘 보여요."]
+  }, {
     "version": "시험 5",
     "title": "안내와 동의, 계정 지우기",
     "date": "2026-12-31",
