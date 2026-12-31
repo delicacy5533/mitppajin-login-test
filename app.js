@@ -44,6 +44,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       families: [],
       fam: null,
       offer: null,
+      consent: null,
+      server: null,
+      page: '',
       busy: false,
       msg: null,
       offline: false,
@@ -181,6 +184,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         families: [],
         fam: null,
         offer: null,
+        consent: null,
         offline: false,
         waiting: 0,
         msg: text ? {
@@ -208,9 +212,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         h = new URLSearchParams(u.hash.slice(1));
       if (/^inv_[0-9a-f]{64}$/.test(h.get('invite') || '')) write(tabBox, 'invite', h.get('invite'));
       if (/^tic_[0-9a-f]{64}$/.test(h.get('ticket') || '')) write(tabBox, 'ticket', h.get('ticket'));
+      if (h.has('delete')) write(tabBox, 'page', 'delete');
+      S.page = read(tabBox, 'page') || '';
       const code = q.get('code'),
         bad = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error');
-      if (code || bad || h.get('invite') || h.get('ticket')) history.replaceState(history.state, '', here());
+      if (code || bad || h.get('invite') || h.get('ticket') || h.has('delete')) history.replaceState(history.state, '', here());
       if (bad) throw new Error(`로그인하지 못했어요: ${bad}`);
       if (!code) return;
       const v = read(phoneBox, 'pkce');
@@ -236,10 +242,24 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           'x-family-id': fam
         },
         fetch: async (url, o = {}) => {
+          const scan = /\/functions\/v1\/scan-receipt$/.test(String(url));
+          if (scan) {
+            const no = await photoBlock(fam);
+            if (no) return new Response(JSON.stringify({
+              status: 'error',
+              code: no[0],
+              message: no[1]
+            }), {
+              status: 403,
+              headers: {
+                'content-type': 'application/json'
+              }
+            });
+          }
           const go = async force => {
             const h = new Headers(o.headers);
             h.set('authorization', `Bearer ${await token(force)}`);
-            return fetch(url, {
+            return fetch(scan ? `${url}?forceFunctionRegion=ap-northeast-2` : url, {
               ...o,
               headers: h
             });
@@ -249,6 +269,28 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       }
     });
+    const photoOn = () => PHOTO.length > 0 && !!S.server && S.server.photo && !S.server.closed;
+    async function photoBlock(fam) {
+      if (!PHOTO.length) return ['off', '사진 읽기를 쓰지 않아요. 사진을 보내지 않았어요.'];
+      let q;
+      try {
+        q = await rpc('photo_quota', {}, fam);
+      } catch (e) {
+        return ['db_error', '사진 읽기를 켜 두셨는지 확인하지 못해서 사진을 보내지 않았어요. 잠시 뒤 다시 해 주세요.'];
+      }
+      if (q && q.ready === 'ok') return null;
+      if (q && q.ready === 'consent') {
+        if (S.consent && S.consent.photo) {
+          S.consent = {
+            ...S.consent,
+            photo: false
+          };
+          emit();
+        }
+        return ['consent', '사진 읽기를 켜지 않으셔서 사진을 보내지 않았어요. 위쪽 [👪가족] 창의 내 계정에서 켤 수 있어요.'];
+      }
+      return ['off', '지금은 사진 읽기를 쓰지 않아요. 사진을 보내지 않았어요.'];
+    }
     const room = {
       ws: null,
       topic: '',
@@ -361,12 +403,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         if (S.me) forget();
         return;
       }
-      let me, families;
+      let me, families, consent, server;
       try {
         me = await send('/auth/v1/user', {
           method: 'GET'
         });
         families = await rpc('my_families', {}, null);
+        consent = await rpc('my_consents', {}, null);
+        server = await rpc('server_state', {}, null);
       } catch (e) {
         if (e.gone) throw e;
         if (e.status === 401 || e.status === 403) {
@@ -393,11 +437,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           name: (me.user_metadata || {}).full_name || (me.user_metadata || {}).name || ''
         },
         families,
+        consent,
+        server,
         offline: false
       });
       write(phoneBox, 'last', {
         me: S.me,
-        families
+        families,
+        consent,
+        server
       });
       pickFam();
       if (before && S.fam !== before) {
@@ -586,18 +634,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "w-20 h-20 mx-auto drop-shadow-lg"
     }), React.createElement("h2", {
       className: "text-lg font-bold text-white"
-    }, title), React.createElement("p", {
+    }, title), TRIAL && React.createElement("p", {
       className: "text-[0.6875rem] text-amber-200",
       "data-test-note": true
-    }, "\uC2DC\uD5D8\uD310\uC774\uC5D0\uC694. \uC9C0\uC5B4\uB0B8 \uB0B4\uC6A9\uB9CC \uB123\uC5B4 \uC8FC\uC138\uC694")), React.createElement(Note, null), children));
+    }, TRIAL)), React.createElement(Note, null), children));
     function LoginScreen() {
       const app = inApp(),
         invited = !!read(tabBox, 'invite');
       return React.createElement(Shell, {
-        title: "\uBC11\uBE60\uC9C4\uB3C5"
+        title: S.page === 'delete' ? '계정 지우기' : '밑빠진독'
       }, React.createElement("p", {
         className: "text-xs text-slate-300 leading-relaxed text-center"
-      }, invited ? '초대를 받으셨어요. 로그인하면 어느 가계부인지 보여 드려요.' : '가족이 함께 쓰는 가계부예요. 구글 계정으로 들어와 주세요.'), app ? React.createElement(React.Fragment, null, React.createElement("p", {
+      }, S.page === 'delete' ? '지울 구글 계정으로 로그인해 주세요. 본인인지 확인하는 데만 써요.' : invited ? '초대를 받으셨어요. 로그인하면 어느 가계부인지 보여 드려요.' : '가족이 함께 쓰는 가계부예요. 구글 계정으로 들어와 주세요.'), app ? React.createElement(React.Fragment, null, React.createElement("p", {
         className: "text-xs text-slate-300 leading-relaxed"
       }, "\uC774 \uC571 \uC548\uC5D0\uC11C\uB294 \uAD6C\uAE00\uC774 \uB85C\uADF8\uC778\uC744 \uB9C9\uC544\uC694. ", app === 'kakao' ? '아래 버튼을 누르면 폰의 브라우저에서 이어져요.' : '메뉴에서 "다른 브라우저로 열기"를 골라 주세요.'), app === 'kakao' && React.createElement(Main, {
         act: "outside",
@@ -605,7 +653,19 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, "\uB2E4\uB978 \uBE0C\uB77C\uC6B0\uC800\uB85C \uC5F4\uAE30")) : React.createElement(Main, {
         act: "login",
         onClick: () => run(startLogin)
-      }, "Google\uB85C \uACC4\uC18D\uD558\uAE30"));
+      }, "Google\uB85C \uACC4\uC18D\uD558\uAE30"), S.page === 'delete' ? React.createElement(Soft, {
+        act: "back",
+        onClick: () => goPage('')
+      }, "\uC9C0\uC6B0\uC9C0 \uC54A\uACE0 \uB3CC\uC544\uAC00\uAE30") : !app && React.createElement("p", {
+        className: "text-[0.6875rem] text-slate-400 leading-relaxed",
+        "data-before-login": true
+      }, "\uB85C\uADF8\uC778\uD558\uBA74 \uAD6C\uAE00 \uACC4\uC815\uC758 \uC774\uB984\uACFC \uC774\uBA54\uC77C\uC744 \uBC1B\uC544 \uACC4\uC815\uC744 \uB9CC\uB4E4\uC5B4\uC694. \uAC00\uACC4\uBD80\uC5D0 \uB4E4\uC5B4\uAC00\uC9C0 \uC54A\uC73C\uC2DC\uBA74 7\uC77C \uB4A4 \uC800\uC808\uB85C \uC9C0\uC6CC\uC694."), React.createElement("p", {
+        className: "text-[0.6875rem] text-slate-400 text-center space-x-3"
+      }, React.createElement(Paper, {
+        to: "privacy"
+      }, "\uAC1C\uC778\uC815\uBCF4 \uCC98\uB9AC\uBC29\uCE68"), React.createElement(Paper, {
+        to: "terms"
+      }, "\uC2DC\uBC94 \uC774\uC6A9 \uC870\uAC74")));
     }
     function OfferScreen() {
       const o = S.offer,
@@ -617,14 +677,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         title: "\uAC00\uACC4\uBD80 \uCD08\uB300"
       }, o.error ? React.createElement("p", {
         className: "text-xs text-rose-200 leading-relaxed"
-      }, o.error) : React.createElement(React.Fragment, null, React.createElement("div", {
+      }, o.error) : !o.for_me ? React.createElement("p", {
+        className: "text-xs text-rose-200 leading-relaxed",
+        "data-not-me": true
+      }, "\uB2E4\uB978 \uAD6C\uAE00 \uACC4\uC815\uC5D0 \uBCF4\uB0B8 \uCD08\uB300\uC608\uC694. \uC9C0\uAE08\uC740 ", S.me.email, "\uB85C \uB85C\uADF8\uC778\uD588\uC5B4\uC694.") : React.createElement(React.Fragment, null, React.createElement("div", {
         className: "text-center space-y-1"
       }, React.createElement("p", {
         className: "text-base font-bold text-white",
         "data-offer-name": true
       }, o.family), React.createElement("p", {
         className: "text-xs text-slate-400"
-      }, o.from || '이름 없음', " \uB2D8\uC774 \uCD08\uB300\uD588\uC5B4\uC694 \xB7 ", when(o.expires_at), "\uAE4C\uC9C0")), o.for_me ? React.createElement(Main, {
+      }, o.from || '이름 없음', " \uB2D8\uC774 \uCD08\uB300\uD588\uC5B4\uC694 \xB7 ", when(o.expires_at), "\uAE4C\uC9C0")), React.createElement("p", {
+        className: "text-xs text-slate-300 leading-relaxed",
+        "data-share-note": true
+      }, "\uB4E4\uC5B4\uAC00\uBA74 \uAC00\uC871\uB07C\uB9AC \uC608\uC804 \uB0B4\uC5ED\uAE4C\uC9C0 \uBAA8\uB450 \uBCF4\uACE0, \uD30C\uC77C\uB85C \uBC1B\uC744 \uC218\uB3C4 \uC788\uC5B4\uC694. \uB0B4 \uC774\uBA54\uC77C\uC740 ", josa(ROLE.owner, '과', '와'), " \uB098\uC5D0\uAC8C\uB9CC \uBCF4\uC5EC\uC694."), React.createElement(Main, {
         act: "accept",
         onClick: () => run(async () => {
           const r = await rpc('accept_invite', {
@@ -634,9 +700,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           await load();
           return r === 'already' ? '이미 신청했거나 들어와 있는 가계부예요' : '신청했어요. 초대한 분이 승인하면 가계부가 열려요';
         })
-      }, "\uB4E4\uC5B4\uAC00\uAE30 \uC2E0\uCCAD") : React.createElement("p", {
-        className: "text-xs text-rose-200 leading-relaxed"
-      }, "\uB2E4\uB978 \uAD6C\uAE00 \uACC4\uC815\uC5D0 \uBCF4\uB0B8 \uCD08\uB300\uC608\uC694. \uC9C0\uAE08\uC740 ", S.me.email, "\uB85C \uB85C\uADF8\uC778\uD588\uC5B4\uC694.")), React.createElement(Soft, {
+      }, "\uB4E4\uC5B4\uAC00\uAE30 \uC2E0\uCCAD")), React.createElement(Soft, {
         act: "ignore",
         onClick: () => {
           drop();
@@ -676,7 +740,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           await load();
           return '신청을 거뒀어요';
         })
-      }, "\uC2E0\uCCAD \uAC70\uB450\uAE30"))), !pending.length && React.createElement("p", {
+      }, "\uC2E0\uCCAD \uAC70\uB450\uAE30"))), React.createElement(Ending, null), !pending.length && React.createElement("p", {
         className: "text-xs text-slate-300 leading-relaxed"
       }, "\uAC00\uC871\uC5D0\uAC8C \uBC1B\uC740 \uCD08\uB300 \uB9C1\uD06C\uB97C \uC5F4\uAC70\uB098, \uBC1B\uC740 \uAC1C\uC124\uAD8C\uC73C\uB85C \uC0C8 \uAC00\uACC4\uBD80\uB97C \uB9CC\uB4E4\uC5B4 \uC8FC\uC138\uC694."), open === 'invite' ? React.createElement("div", {
         className: "space-y-2"
@@ -756,6 +820,279 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       key: k,
       value: k
     }, n))));
+    const Paper = ({
+      to,
+      children
+    }) => React.createElement("a", {
+      href: `./${to}/`,
+      target: "_blank",
+      rel: "noopener",
+      className: "text-sky-300 underline",
+      "data-paper": to
+    }, children);
+    const Tick = ({
+      on,
+      set,
+      id,
+      children
+    }) => React.createElement("label", {
+      className: "flex items-start gap-3 text-xs text-slate-200 leading-relaxed py-1"
+    }, React.createElement("input", {
+      type: "checkbox",
+      checked: on,
+      onChange: e => set(e.target.checked),
+      "data-tick": id,
+      className: "mt-0.5 w-5 h-5 shrink-0 accent-indigo-500"
+    }), React.createElement("span", null, children));
+    const {
+      photo: PHOTO,
+      free: PHOTO_FREE,
+      peek: PEEK,
+      trial: TRIAL,
+      trialSms: TRIAL_SMS,
+      notice: NEWS,
+      end: END,
+      last: LAST
+    } = {
+      "photo": [["보내는 것", "고르신 사진과 가계부의 분류 이름. 계정의 이름과 이메일, 가계부 번호는 보내지 않아요. 사진이나 분류 이름에 적힌 이름과 번호는 함께 가요."], ["받는 곳", "Google LLC(미국). googlekrsupport@google.com. 미국 등 구글의 시설이 있는 나라에서 처리해요. 어느 나라인지 구글이 다 밝히지는 않아요."], ["언제 어떻게", "사진을 고르실 때마다 암호화된 인터넷 연결로 보내요."], ["쓰는 곳과 기간", "글자를 읽는 데 써요. 무료로 쓰는 연결이라 구글이 제품을 낫게 하는 데도 쓰고, 그때는 얼마나 두는지 알 수 없어요. 구글은 나쁜 데 쓰이는지 살피려고 55일 동안 보관하고, 허락받은 직원이 볼 수도 있어요. 구글의 요청 기록에는 남기지 말라고 보낼 때마다 표시해요."], ["거절하시면", "사진 읽기만 못 쓰고 나머지는 그대로예요. 켠 뒤에도 [👪가족] 창에서 언제든 끌 수 있어요."]],
+      "free": true,
+      "peek": "고장을 고치는 데 꼭 필요할 때만, 먼저 여쭤보고 봐요. 급한 사고라 여쭤보지 못했다면 본 뒤에 바로 알려 드려요.",
+      "end": "",
+      "last": "",
+      "notice": "",
+      "trial": "시험판이에요. 지어낸 내용만 넣어 주세요",
+      "trialSms": "시험판이라 지어낸 문자만 보내 주세요. 지금 쓰시는 매크로는 바꾸지 마세요."
+    };
+    const PhotoFacts = () => React.createElement("dl", {
+      className: "text-[0.6875rem] text-slate-400 leading-relaxed space-y-1",
+      "data-photo-facts": true
+    }, PHOTO.map(([k, v]) => React.createElement("div", {
+      key: k
+    }, React.createElement("dt", {
+      className: "inline font-bold text-slate-300"
+    }, k, ": "), React.createElement("dd", {
+      className: "inline"
+    }, v))));
+    function ConsentScreen() {
+      const [t, setT] = useState({
+          adult: false,
+          terms: false,
+          operator: false,
+          photo: false
+        }),
+        [open, setOpen] = useState(false);
+      const set = k => v => setT({
+          ...t,
+          [k]: v
+        }),
+        ready = t.adult && t.terms && t.operator;
+      return React.createElement(Shell, {
+        title: "\uC2DC\uC791\uD558\uAE30 \uC804\uC5D0"
+      }, React.createElement("p", {
+        className: "text-xs text-slate-300 leading-relaxed"
+      }, "\uC544\uB798 \uC138 \uAC00\uC9C0\uB97C \uD655\uC778\uD558\uC2DC\uBA74 \uC2DC\uC791\uD560 \uC218 \uC788\uC5B4\uC694."), END && React.createElement("p", {
+        className: "text-xs text-slate-300 leading-relaxed",
+        "data-dates": true
+      }, "\uC2DC\uBC94\uC740 ", END, "\uAE4C\uC9C0\uC608\uC694. \uADF8 \uB4A4 ", LAST, "\uAE4C\uC9C0 \uC7A5\uBD80\uB97C \uD30C\uC77C\uB85C \uBC1B\uC73C\uC2E4 \uC218 \uC788\uACE0, \uADF8\uB2E4\uC74C\uC5D0 \uBAA8\uB450 \uC9C0\uC6CC\uC694."), React.createElement("div", {
+        className: "bg-slate-950 border border-slate-800 rounded-xl p-3",
+        "data-must": true
+      }, React.createElement(Tick, {
+        id: "adult",
+        on: t.adult,
+        set: set('adult')
+      }, "\uB9CC 19\uC138 \uC774\uC0C1\uC774\uC5D0\uC694."), React.createElement(Tick, {
+        id: "terms",
+        on: t.terms,
+        set: set('terms')
+      }, React.createElement(Paper, {
+        to: "terms"
+      }, "\uC2DC\uBC94 \uC774\uC6A9 \uC870\uAC74"), "\uC744 \uC77D\uC5C8\uACE0, \uC774 \uC870\uAC74\uB300\uB85C \uC4F8\uAC8C\uC694."), React.createElement(Tick, {
+        id: "operator",
+        on: t.operator,
+        set: set('operator')
+      }, React.createElement("b", {
+        className: "text-amber-200"
+      }, "\uC6B4\uC601\uC790\uAC00 \uC11C\uBC84 \uAD00\uB9AC \uD654\uBA74\uC5D0\uC11C \uBAA8\uB4E0 \uC7A5\uBD80\uB97C \uBCFC \uC218 \uC788\uB2E4\uB294 \uAC83\uC744 \uC54C\uACE0 \uC788\uC5B4\uC694."), " ", PEEK)), React.createElement("p", {
+        className: "text-[0.6875rem] text-slate-400 leading-relaxed",
+        "data-privacy-note": true
+      }, "\uBB34\uC5C7\uC744 \uC5BC\uB9C8\uB098 \uB450\uACE0 \uB204\uAC00 \uBCF4\uB294\uC9C0\uB294 ", React.createElement(Paper, {
+        to: "privacy"
+      }, "\uAC1C\uC778\uC815\uBCF4 \uCC98\uB9AC\uBC29\uCE68"), "\uC5D0 \uC801\uC5B4 \uB450\uC5C8\uC5B4\uC694. \uD568\uAED8 \uC4F0\uB294 \uAC00\uC871\uC740 \uC7A5\uBD80\uB97C \uBAA8\uB450 \uBCFC \uC218 \uC788\uC5B4\uC694."), photoOn() && React.createElement("div", {
+        className: "bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2",
+        "data-choice": true
+      }, React.createElement("p", {
+        className: "text-[0.6875rem] font-bold text-slate-400"
+      }, "\uACE0\uB974\uC9C0 \uC54A\uC544\uB3C4 \uC2DC\uC791\uD560 \uC218 \uC788\uC5B4\uC694"), React.createElement(Tick, {
+        id: "photo",
+        on: t.photo,
+        set: set('photo')
+      }, "\uC0AC\uC9C4 \uC77D\uAE30\uB3C4 \uC4F8\uAC8C\uC694. \uACE0\uB978 \uC0AC\uC9C4\uC744 \uC678\uAD6D\uC5D0 \uC788\uB294 \uAD6C\uAE00\uC758 AI\uB85C \uBCF4\uB0B4\uB294 \uB370 \uB3D9\uC758\uD574\uC694.", PHOTO_FREE && ' 무료 연결이라 구글이 제품을 낫게 하는 데도 써요.'), React.createElement("button", {
+        type: "button",
+        "data-act": "photo-more",
+        onClick: () => setOpen(!open),
+        className: "text-[0.6875rem] text-sky-300 underline"
+      }, open ? '접기' : '무엇을 어디로 보내는지 보기'), open && React.createElement(PhotoFacts, null)), React.createElement(Main, {
+        act: "agree",
+        off: !ready,
+        onClick: () => run(async () => {
+          S.consent = await rpc('save_consent', {
+            p_version: S.consent.version,
+            p_terms: true,
+            p_photo: t.photo
+          }, null);
+          await load();
+        })
+      }, "\uC2DC\uC791\uD558\uAE30"), React.createElement("div", {
+        className: "flex justify-between items-center gap-2 text-xs text-slate-400"
+      }, React.createElement("span", {
+        className: "truncate"
+      }, S.me.email), React.createElement(Mini, {
+        act: "logout",
+        onClick: logout
+      }, "\uB85C\uADF8\uC544\uC6C3")), React.createElement("p", {
+        className: "text-center"
+      }, React.createElement("button", {
+        type: "button",
+        "data-act": "go-delete",
+        onClick: () => goPage('delete'),
+        className: "text-[0.6875rem] text-slate-400 underline"
+      }, "\uC2DC\uC791\uD558\uC9C0 \uC54A\uACE0 \uACC4\uC815 \uC9C0\uC6B0\uAE30")));
+    }
+    const goPage = p => {
+      write(tabBox, 'page', p || null);
+      S.page = p;
+      S.msg = null;
+      emit();
+    };
+    function DeleteScreen() {
+      const [fams, setFams] = useState(null),
+        [also, setAlso] = useState({}),
+        [ask, setAsk] = useState(false);
+      const look = async () => {
+        await load();
+        if (!S.me) return;
+        const out = [];
+        for (const f of S.families) {
+          const ms = f.status === 'active' ? await rpc('family_members', {}, f.family_id) : [],
+            on = ms.filter(m => m.status === 'active');
+          out.push({
+            ...f,
+            others: on.filter(m => !m.me),
+            last: f.role === 'owner' && f.status === 'active' && !on.some(m => m.role === 'owner' && !m.me)
+          });
+        }
+        setFams(out);
+      };
+      useEffect(() => {
+        setTimeout(() => run(look), 0);
+      }, []);
+      if (!fams) return React.createElement(Shell, {
+        title: "\uACC4\uC815 \uC9C0\uC6B0\uAE30"
+      }, React.createElement("p", {
+        className: "text-xs text-slate-400 text-center"
+      }, "\uD655\uC778\uD558\uB294 \uC911\u2026"), React.createElement(Soft, {
+        act: "again",
+        onClick: () => run(look)
+      }, "\uB2E4\uC2DC \uD655\uC778"));
+      const stuck = fams.filter(f => f.last && (f.others.length > 0 || !f.closing_at && !also[f.family_id]));
+      return React.createElement(Shell, {
+        title: "\uACC4\uC815 \uC9C0\uC6B0\uAE30"
+      }, React.createElement("p", {
+        className: "text-xs text-slate-300 leading-relaxed"
+      }, React.createElement("b", {
+        className: "text-white",
+        "data-who": true
+      }, S.me.email), " \uACC4\uC815\uC758 \uC774\uB984, \uC774\uBA54\uC77C, \uB85C\uADF8\uC778 \uC815\uBCF4, \uD3F0 \uC5F0\uACB0, \uB3D9\uC758 \uAE30\uB85D, \uC774 \uC774\uBA54\uC77C\uC774 \uC801\uD78C \uCD08\uB300\uB97C \uBC14\uB85C \uC9C0\uC6CC\uC694. \uB418\uB3CC\uB9B4 \uC218 \uC5C6\uC5B4\uC694."), fams.map(f => React.createElement("div", {
+        key: f.family_id,
+        className: "bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2 text-xs",
+        "data-del-family": true
+      }, React.createElement("p", {
+        className: "font-bold text-white text-sm"
+      }, f.name), f.status !== 'active' ? React.createElement("p", {
+        className: "text-slate-300 leading-relaxed"
+      }, "\uB4E4\uC5B4\uAC00\uB824\uB358 \uC2E0\uCCAD\uC774 \uC5C6\uC5B4\uC838\uC694.") : !f.last ? React.createElement("p", {
+        className: "text-slate-300 leading-relaxed"
+      }, "\uC774 \uAC00\uACC4\uBD80\uC5D0\uC11C \uB098\uAC00\uC694. \uC801\uC73C\uC2E0 \uB0B4\uC5ED\uACFC \uBA54\uBAA8, \uC774 \uC7A5\uBD80\uC758 \uAD6C\uC131\uC6D0 \uC774\uB984\uC740 \uAC00\uC871\uC758 \uC7A5\uBD80\uC5D0 \uB0A8\uC544\uC694. \uACE0\uCE60 \uAC83\uC774 \uC788\uC73C\uBA74 \uBA3C\uC800 \uC571\uC5D0\uC11C \uACE0\uCCD0 \uC8FC\uC138\uC694.") : f.closing_at && !f.others.length ? React.createElement("p", {
+        className: "text-slate-300 leading-relaxed"
+      }, when(f.closing_at), "\uC5D0 \uB0B4\uC5ED\uAE4C\uC9C0 \uBAA8\uB450 \uC9C0\uC6CC\uC9C0\uB294 \uAC00\uACC4\uBD80\uC608\uC694. \uACC4\uC815\uC744 \uC9C0\uC6B0\uBA74 \uC774\uAC83\uC744 \uCDE8\uC18C\uD560 \uC218 \uC5C6\uC5B4\uC694.") : React.createElement(React.Fragment, null, React.createElement("p", {
+        className: "text-slate-300 leading-relaxed"
+      }, f.others.length ? `${josa(ROLE.owner, '이', '가')} 한 분뿐이에요. 남은 가족이 장부를 잃지 않게, 먼저 다른 분을 ${asRole('owner')} 올려 주세요.` : '혼자 쓰시는 가계부예요. 가계부도 함께 지워야 계정을 지울 수 있어요.'), f.others.map(m => React.createElement("div", {
+        key: m.user_id,
+        className: "flex justify-between items-center gap-2"
+      }, React.createElement("span", {
+        className: "text-slate-300 truncate"
+      }, m.name || m.email || '이름 없음'), React.createElement(Mini, {
+        act: "raise",
+        onClick: () => run(async () => {
+          await rpc('update_member', {
+            p_user: m.user_id,
+            p_role: 'owner'
+          }, f.family_id);
+          await look();
+          return `${asRole('owner')} 올렸어요`;
+        })
+      }, asRole('owner')))), f.others.length === 0 && React.createElement(Tick, {
+        id: "family",
+        on: !!also[f.family_id],
+        set: v => setAlso({
+          ...also,
+          [f.family_id]: v
+        })
+      }, "\uAC00\uACC4\uBD80\uC758 \uB0B4\uC5ED\uB3C4 \uBAA8\uB450 \uC9C0\uC6B8\uAC8C\uC694. 7\uC77C \uB4A4\uC5D0 \uC9C0\uC6CC\uC9C0\uACE0, \uADF8\uB3D9\uC548 \uCDE8\uC18C\uD560 \uC218 \uC5C6\uC5B4\uC694.")))), React.createElement("p", {
+        className: "text-[0.6875rem] text-slate-400 leading-relaxed"
+      }, "\uC7A5\uBD80\uB97C \uB0A8\uACA8 \uB450\uACE0 \uC2F6\uC73C\uC2DC\uBA74 \uBA3C\uC800 \uC571\uC758 \u2699\uFE0F \uC124\uC815\uC5D0\uC11C \uBC31\uC5C5 \uD30C\uC77C\uC744 \uBC1B\uC544 \uC8FC\uC138\uC694. \uC5BC\uB9C8\uB098 \uB0A8\uB294\uC9C0\uB294 ", React.createElement(Paper, {
+        to: "privacy"
+      }, "\uCC98\uB9AC\uBC29\uCE68"), "\uC5D0 \uC801\uC5B4 \uB450\uC5C8\uC5B4\uC694."), ask ? React.createElement("div", {
+        className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 space-y-2",
+        "data-ask": true
+      }, React.createElement("p", {
+        className: "font-bold text-rose-100 text-sm"
+      }, "\uC815\uB9D0 \uC9C0\uC6B8\uAE4C\uC694?"), React.createElement("div", {
+        className: "flex gap-2 justify-end"
+      }, React.createElement(Mini, {
+        act: "no",
+        onClick: () => setAsk(false)
+      }, "\uADF8\uB9CC\uB450\uAE30"), React.createElement("button", {
+        type: "button",
+        "data-act": "yes",
+        disabled: S.busy,
+        className: `${MINI} bg-rose-700 text-white`,
+        onClick: () => run(async () => {
+          for (const f of fams.filter(x => x.last && !x.closing_at)) await rpc('dissolve_family', {
+            p_name: f.name
+          }, f.family_id);
+          try {
+            await rpc('delete_my_account', {}, null);
+          } catch (e) {
+            setAsk(false);
+            await look().catch(() => {});
+            throw e;
+          }
+          write(tabBox, 'page', null);
+          S.page = 'deleted';
+          forget();
+        })
+      }, "\uACC4\uC815 \uC9C0\uC6B0\uAE30"))) : React.createElement("button", {
+        type: "button",
+        "data-act": "bye",
+        disabled: S.busy || stuck.length > 0,
+        onClick: () => setAsk(true),
+        className: `${BIG} bg-rose-700 text-white`
+      }, "\uACC4\uC815 \uC9C0\uC6B0\uAE30"), React.createElement(Soft, {
+        act: "back",
+        onClick: () => goPage('')
+      }, "\uC9C0\uC6B0\uC9C0 \uC54A\uACE0 \uB3CC\uC544\uAC00\uAE30"));
+    }
+    const DeletedScreen = () => React.createElement(Shell, {
+      title: "\uACC4\uC815\uC744 \uC9C0\uC6E0\uC5B4\uC694"
+    }, React.createElement("p", {
+      className: "text-xs text-slate-300 leading-relaxed"
+    }, "\uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0 \uC788\uB358 \uB85C\uADF8\uC778\uACFC \uAC00\uACC4\uBD80 \uC0AC\uBCF8\uB3C4 \uC9C0\uC6E0\uC5B4\uC694. \uAD6C\uAE00 \uACC4\uC815 \uC790\uCCB4\uB294 \uADF8\uB300\uB85C \uC788\uC5B4\uC694."), React.createElement("p", {
+      className: "text-xs text-slate-300 leading-relaxed"
+    }, "\uAD6C\uAE00\uC5D0 \uB0A8\uC740 \uC5F0\uACB0\uC740 \uAD6C\uAE00 \uACC4\uC815\uC758 '\uC11C\uB4DC \uD30C\uD2F0 \uC571 \uBC0F \uC11C\uBE44\uC2A4'\uC5D0\uC11C \uB04A\uC73C\uC2E4 \uC218 \uC788\uC5B4\uC694."), React.createElement(Soft, {
+      act: "back",
+      onClick: () => goPage('')
+    }, "\uCCAB \uD654\uBA74\uC73C\uB85C"));
     const logout = () => run(async () => {
       await send('/auth/v1/logout?scope=local', {
         body: {}
@@ -780,6 +1117,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const free = seats.filter(m => !members.some(x => x.member_key === m.key) && !invites.some(x => x.member_key === m.key));
       const [seat, setSeat] = useState(null);
       const seatNow = seat !== null ? seat : (free[0] || {}).key || '';
+      const others = members.filter(m => m.status === 'active' && !m.me),
+        alone = owner && others.length > 0 && !others.some(m => m.role === 'owner');
       const alive = useRef(true);
       const refresh = async () => {
         const [ms, is] = await Promise.all([rpc('family_members'), owner ? rpc('family_invites') : []]);
@@ -834,7 +1173,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         "data-ask": true
       }, React.createElement("p", {
         className: "font-bold text-rose-100 text-sm"
-      }, ask.title), React.createElement("p", {
+      }, ask.title), React.createElement("div", {
         className: "text-rose-100/90 leading-relaxed"
       }, ask.body), React.createElement("div", {
         className: "flex gap-2 justify-end"
@@ -860,7 +1199,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "text-sm"
       }, m.name || '이름 없음'), " \uB2D8\uC774 \uB4E4\uC5B4\uC624\uB824\uACE0 \uD574\uC694.", React.createElement("br", null), m.email, " \xB7 \uC7A5\uBD80\uC5D0\uC11C ", seatName(m.member_key)), React.createElement("p", {
         className: "text-amber-100/80 leading-relaxed"
-      }, "\uC544\uB294 \uACC4\uC815\uC774 \uB9DE\uC744 \uB54C\uB9CC \uC2B9\uC778\uD574 \uC8FC\uC138\uC694. \uC2B9\uC778\uD558\uBA74 \uAC00\uACC4\uBD80\uAC00 \uBAA8\uB450 \uBCF4\uC5EC\uC694."), React.createElement("div", {
+      }, "\uC544\uB294 \uACC4\uC815\uC774 \uB9DE\uC744 \uB54C\uB9CC \uC2B9\uC778\uD574 \uC8FC\uC138\uC694. \uC2B9\uC778\uD558\uBA74 \uC608\uC804 \uB0B4\uC5ED\uAE4C\uC9C0 \uBAA8\uB450 \uBCF4\uC774\uACE0, \uD30C\uC77C\uB85C \uBC1B\uC744 \uC218\uB3C4 \uC788\uC5B4\uC694."), React.createElement("div", {
         className: "flex gap-2 justify-end"
       }, React.createElement(Mini, {
         act: "refuse",
@@ -984,10 +1323,33 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, logins ? '기기 접기' : '로그인한 기기'), React.createElement(Mini, {
         act: "logout",
         onClick: logout
-      }, "\uB85C\uADF8\uC544\uC6C3"), React.createElement(Mini, {
+      }, "\uB85C\uADF8\uC544\uC6C3"), (photoOn() || S.consent && S.consent.photo && PHOTO.length > 0) && S.consent && React.createElement(Mini, {
+        act: "photo-consent",
+        onClick: () => S.consent.photo ? run(async () => {
+          S.consent = await rpc('save_consent', {
+            p_version: S.consent.version,
+            p_photo: false
+          }, null);
+          await load();
+          return '사진 읽기를 껐어요. 이제 사진을 보내지 않아요';
+        }) : sure('사진 읽기를 켤까요?', React.createElement(PhotoFacts, null), '동의하고 켜기', () => run(async () => {
+          S.consent = await rpc('save_consent', {
+            p_version: S.consent.version,
+            p_photo: true
+          }, null);
+          await load();
+          return '사진 읽기를 켰어요';
+        }))
+      }, S.consent.photo ? '사진 읽기 끄기' : '사진 읽기 켜기'), React.createElement(Mini, {
         act: "more",
         onClick: () => setMore(!more)
-      }, more ? '접기' : '나가기 · 지우기')), (logins || []).map(l => React.createElement("div", {
+      }, more ? '접기' : '나가기 · 지우기')), React.createElement("p", {
+        className: "text-[0.6875rem] text-slate-400 space-x-3"
+      }, React.createElement(Paper, {
+        to: "privacy"
+      }, "\uAC1C\uC778\uC815\uBCF4 \uCC98\uB9AC\uBC29\uCE68"), React.createElement(Paper, {
+        to: "terms"
+      }, "\uC2DC\uBC94 \uC774\uC6A9 \uC870\uAC74")), (logins || []).map(l => React.createElement("div", {
         key: l.id,
         className: "flex justify-between items-center gap-2",
         "data-login-row": true
@@ -1006,7 +1368,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           setLogins(await rpc('my_logins', {}, null));
           return '그 기기의 로그인을 끊었어요';
         })
-      }, "\uB04A\uAE30"))), more && React.createElement("div", {
+      }, "\uB04A\uAE30"))), more && alone && React.createElement("p", {
+        className: "text-amber-200 leading-relaxed border-t border-slate-800 pt-2",
+        "data-hand-over": true
+      }, josa(ROLE.owner, '이', '가'), " \uB098 \uD63C\uC790\uC608\uC694. \uB098\uAC00\uAC70\uB098 \uACC4\uC815\uC744 \uC9C0\uC6B0\uB824\uBA74 \uBA3C\uC800 \uC704\uC758 \uD568\uAED8 \uC4F0\uB294 \uC0AC\uB78C\uC5D0\uC11C \uB2E4\uB978 \uBD84\uC744 ", asRole('owner'), " \uC62C\uB824 \uC8FC\uC138\uC694."), more && React.createElement("div", {
         className: "flex gap-1.5 flex-wrap border-t border-slate-800 pt-2"
       }, React.createElement(Mini, {
         act: "leave",
@@ -1020,7 +1385,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, "\uAC00\uACC4\uBD80 \uC9C0\uC6B0\uAE30 \uCDE8\uC18C") : React.createElement(Mini, {
         act: "dissolve",
         bad: true,
-        onClick: () => sure('가계부를 모두 지울까요?', '7일 뒤에 내역까지 모두 지워져요. 그 전에는 취소할 수 있어요. 먼저 ⚙️ 설정에서 백업 파일을 받아 두세요.', '7일 뒤 지우기', () => change('dissolve_family', {
+        onClick: () => sure('가계부를 모두 지울까요?', `7일 뒤에 내역까지 모두 지워져요. ${others.length ? `함께 쓰는 ${others.length}명도 볼 수 없게 돼요. ` : ''}그 전에는 취소할 수 있어요. 먼저 ⚙️ 설정에서 백업 파일을 받아 두세요.`, '7일 뒤 지우기', () => change('dissolve_family', {
           p_name: f.name
         }, '7일 뒤에 지워져요. 여기서 취소할 수 있어요'))
       }, "\uAC00\uACC4\uBD80 \uC9C0\uC6B0\uAE30")), React.createElement(Mini, {
@@ -1137,10 +1502,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onClick: onClose,
         "aria-label": "\uB2EB\uAE30",
         className: "text-slate-300 px-3 py-1 text-base"
-      }, "\u2715")), React.createElement("p", {
+      }, "\u2715")), TRIAL_SMS && React.createElement("p", {
         className: "text-amber-200 leading-relaxed",
         "data-sms-test-note": true
-      }, "\uC2DC\uD5D8\uD310\uC774\uB77C \uC9C0\uC5B4\uB0B8 \uBB38\uC790\uB9CC \uBCF4\uB0B4 \uC8FC\uC138\uC694. \uC9C0\uAE08 \uC4F0\uC2DC\uB294 \uB9E4\uD06C\uB85C\uB294 \uBC14\uAFB8\uC9C0 \uB9C8\uC138\uC694."), React.createElement(Note, null), ask && React.createElement("div", {
+      }, TRIAL_SMS), React.createElement(Note, null), ask && React.createElement("div", {
         className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 space-y-2",
         "data-ask": true
       }, React.createElement("p", {
@@ -1286,8 +1651,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       }, "\uB2E4\uB978 \uD3F0 \uC5F0\uACB0\uD558\uAE30")), React.createElement("p", {
         className: "text-slate-400 leading-relaxed"
-      }, "\uBB38\uC790 \uAE00\uC740 \uC11C\uBC84\uAC00 \uC77D\uACE0 \uBC14\uB85C \uBC84\uB824\uC694. \uAE08\uC561, \uAC00\uAC8C, \uB0A0\uC9DC, \uCE74\uB4DC\uB9CC 60\uC77C \uB3D9\uC548 \uAE30\uB85D\uC5D0 \uB0A8\uC544\uC694.")));
+      }, "\uBB38\uC790 \uAE00\uC740 \uC11C\uBC84\uAC00 \uC77D\uACE0 \uBC14\uB85C \uBC84\uB824\uC694. \uAE08\uC561, \uAC00\uAC8C, \uB0A0\uC9DC, \uCE74\uB4DC \uB4A4 4\uC790\uB9AC\uB9CC 60\uC77C \uB3D9\uC548 \uAE30\uB85D\uC5D0 \uB0A8\uC544\uC694. \uC7A5\uBD80\uC5D0 \uC801\uD78C \uB0B4\uC5ED\uC740 \uADF8 \uB4A4\uC5D0\uB3C4 \uADF8\uB300\uB85C \uC788\uC5B4\uC694.")));
     }
+    const day = t => new Date(t).toLocaleDateString('ko-KR', {
+      timeZone: 'Asia/Seoul',
+      dateStyle: 'long'
+    });
+    const Ending = () => {
+      const at = S.server && S.server.read_only_at ? Date.parse(S.server.read_only_at) : 0;
+      if (!at || !S.server.closed && at - Date.now() > 30 * 864e5) return null;
+      const until = day(at + 30 * 864e5 - 1);
+      return React.createElement("p", {
+        "data-ending": true,
+        className: "bg-amber-950/50 border border-amber-700/60 rounded-xl p-3 text-xs text-amber-100 leading-relaxed"
+      }, S.server.closed ? `시범이 끝났어요. ${until}까지 ⚙️ 설정에서 장부를 파일로 받으실 수 있어요. 새로 적거나 고칠 수는 없고, 그다음에 모두 지워져요.` : `시범이 ${day(at - 1)}에 끝나요. 그 뒤 ${until}까지는 장부를 파일로 받는 것만 할 수 있어요.`);
+    };
     function Notice({
       onOpen
     }) {
@@ -1312,15 +1690,23 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           clearInterval(t);
         };
       }, [f && f.family_id, f && f.role]);
-      if (!f) return null;
+      const news = NEWS && React.createElement("p", {
+        "data-news": true,
+        className: "bg-sky-950/60 border border-sky-700/60 rounded-xl p-3 text-xs text-sky-100 leading-relaxed"
+      }, "\uD83D\uDCE2 ", NEWS);
+      const top = React.createElement(React.Fragment, null, news, React.createElement(Ending, null), S.server && S.server.late && React.createElement("p", {
+        "data-late": true,
+        className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 text-xs text-rose-100 leading-relaxed"
+      }, "\u26A0\uFE0F \uC6B4\uC601\uC790\uB9CC \uBCF4\uC5EC\uC694: \uC0C8\uBCBD \uC815\uB9AC\uAC00 \uD558\uB8E8 \uB118\uAC8C \uB05D\uB098\uC9C0 \uC54A\uC558\uC5B4\uC694. \uC9C0\uC6B4\uB2E4\uACE0 \uC57D\uC18D\uD55C \uAE30\uB85D\uC774 \uB0A8\uC544 \uC788\uC744 \uC218 \uC788\uC5B4\uC694."));
+      if (!f) return top;
       const list = [S.waiting > 0 && `👋 ${S.waiting}명이 가계부에 들어오려고 해요`, f.closing_at && `⚠️ ${when(f.closing_at)}에 지워지는 가계부예요`].filter(Boolean);
-      return list.map(t => React.createElement("button", {
+      return React.createElement(React.Fragment, null, top, list.map(t => React.createElement("button", {
         key: t,
         type: "button",
         onClick: onOpen,
         "data-notice": true,
         className: "w-full text-left bg-amber-950/50 border border-amber-700/60 rounded-xl p-3 text-xs text-amber-100 font-bold flex justify-between gap-2"
-      }, React.createElement("span", null, t), React.createElement("span", null, "\uC5F4\uAE30 \u203A")));
+      }, React.createElement("span", null, t), React.createElement("span", null, "\uC5F4\uAE30 \u203A"))));
     }
     function Root({
       App
@@ -1332,12 +1718,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, React.createElement("p", {
         className: "text-xs text-slate-400 text-center"
       }, "\uC5EC\uB294 \uC911\u2026"));
+      if (S.page === 'deleted') return React.createElement(DeletedScreen, null);
       if (!S.me) return read(phoneBox, 'login') ? React.createElement(Shell, {
         title: "\uBC11\uBE60\uC9C4\uB3C5"
       }, React.createElement(Soft, {
         act: "again",
         onClick: () => run(load)
       }, "\uB2E4\uC2DC \uC2DC\uB3C4")) : React.createElement(LoginScreen, null);
+      if (S.page === 'delete') return React.createElement(DeleteScreen, null);
+      if (!S.consent || !S.consent.terms) return React.createElement(ConsentScreen, null);
       if (S.offer) return React.createElement(OfferScreen, null);
       const f = current();
       return f ? React.createElement(App, {
@@ -1353,6 +1742,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       factsText,
       heldOf,
       Notice,
+      photoOn,
       makeClient,
       room,
       recheck,
@@ -1388,7 +1778,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 4 · fb71b1ce1f';
+  const APP_LABEL = '시험 5 · b9f873823e';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4290,6 +4680,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 5",
+    "title": "안내와 동의, 계정 지우기",
+    "date": "2026-12-31",
+    "changes": ["처음 들어올 때 시범 이용 조건과 개인정보 처리방침을 확인해요.", "사진 읽기는 고른 분만 켜요. [👪가족] 창의 내 계정에서 언제든 켜고 꺼요.", "앱을 깔지 않아도 계정을 지울 수 있는 화면이 생겼어요.", "계좌번호는 뒤 4자리만 저장해요.", "함께 쓰는 분이 있으면 관리자를 넘긴 뒤에 나갈 수 있어요."]
+  }, {
     "version": "시험 4",
     "title": "카드 문자 자동 등록",
     "date": "2026-12-31",
@@ -5327,6 +5722,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const [passInput, setPassInput] = useState('');
     const [showFamily, setShowFamily] = useState(false);
     const [showSmsSet, setShowSmsSet] = useState(false);
+    const PHOTO_OK = !LOGIN_APP || LoginKit.photoOn();
     const canUse = k => !login || !!(login.features || {})[k];
     const [showCodeMigrateModal, setShowCodeMigrateModal] = useState(false);
     const [newPassTarget, setNewPassTarget] = useState('');
@@ -10444,7 +10840,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const acctMaskText = v => acctText(v).replace(ACCT_MASK_RE, '*').replace(/가림|가려짐|비공개|숨김|마스킹|masked|hidden/gi, '*').replace(/([\d*-])[oO]{2,}/g, '$1*').replace(/[oO]{2,}(?=[\d*-])/g, '*').replace(/(\d[-.()[\]]*)\p{L}+(?=[-.()[\]]*\d)/gu, '$1*').replace(/(\d(?:-?\d){2,}[\s\-.,:/()[\]]*)\p{L}[^\d]*(?=\d)/gu, '$1*');
     const acctText = v => String(v ?? '').normalize('NFKC').replace(/[\u2010-\u2015\u2212]/g, '-');
     const acctMasked = v => acctMaskText(v).includes('*');
-    const acctInput = v => acctMasked(v) ? {
+    const last4 = v => acctMasked(v) ? acctInfoOf(v).tail4 : accountDigits(acctText(v)).slice(-4);
+    const acctInput = v => LOGIN_APP ? {
+      account_no: last4(v),
+      _acctMask: acctMasked(v) && !last4(v)
+    } : acctMasked(v) ? {
       _acctMask: true
     } : {
       account_no: acctText(v).replace(/[^0-9-]/g, '').slice(0, 30),
@@ -10453,10 +10853,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const acctMaskNote = d => d._acctMask ? React.createElement("p", {
       className: "text-[0.625rem] text-amber-300 leading-relaxed",
       "data-acct-input-mask": true
-    }, "\u26A0\uFE0F \uAC00\uB824\uC9C4 \uBC88\uD638(*, \u25A0 \uB4F1)\uB294 \uB123\uC9C0 \uC54A\uC558\uC5B4\uC694. \uC804\uCCB4 \uBC88\uD638\uB97C \uB123\uAC70\uB098 \uBE44\uC6CC \uB450\uC138\uC694.") : null;
-    const cleanAccountNo = v => (acctMasked(v) ? '' : acctText(v)).replace(/[^0-9-]/g, '').replace(/-{2,}/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+    }, "\u26A0\uFE0F \uAC00\uB824\uC9C4 \uBC88\uD638(*, \u25A0 \uB4F1)\uB294 \uB123\uC9C0 \uC54A\uC558\uC5B4\uC694. ", LOGIN_APP ? '뒤 4자리' : '전체 번호', "\uB97C \uB123\uAC70\uB098 \uBE44\uC6CC \uB450\uC138\uC694.") : null;
+    const cleanAccountNo = v => LOGIN_APP ? last4(v) : (acctMasked(v) ? '' : acctText(v)).replace(/[^0-9-]/g, '').replace(/-{2,}/g, '-').replace(/^-|-$/g, '').slice(0, 30);
     const accountDigits = v => String(v || '').replace(/\D/g, '');
-    const acctInfoOf = raw => {
+    const ACCT_LAST = LOGIN_APP ? ' 뒤 4자리' : '';
+    const acctInfoOf = raw0 => {
+      const raw = LOGIN_APP && !acctMasked(raw0) && accountDigits(acctText(raw0)).length >= 4 ? `****${accountDigits(acctText(raw0)).slice(-4)}` : raw0;
       const masked = acctMasked(raw),
         t = (masked ? acctMaskText(raw).replace(/[^\d*-]/g, '') : acctText(raw)).replace(/\s/g, ''),
         dg = accountDigits(t);
@@ -10466,6 +10868,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       return {
         dg,
         full: !masked && dg.length >= 8,
+        keep: LOGIN_APP ? tail.length >= 4 : !masked && dg.length >= 8,
         tail4: tail.length >= 3 ? tail.slice(-4) : '',
         tailAll: masked && tail.length >= 2 ? tail : '',
         head: head.length >= 3 ? head : '',
@@ -10628,6 +11031,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           };
         }
       }
+      const tails = LOGIN_APP && c.keep ? list.filter(a => last4(a.account_no) === c.tail4 && !(bankOk && !bankOk(a))) : [];
+      if (tails.length && !tails.some(nameHit)) return {
+        target: null,
+        mustPick: true,
+        note: {
+          kind: 'maskNo',
+          list: tails
+        }
+      };
       const named0 = list.filter(nameHit);
       const named = bankOk ? named0.filter(bankOk) : named0;
       let cands = named.filter(a => !acctOff(c, a));
@@ -11478,7 +11890,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       {
         const c = acctInfoOf(info.account_no);
-        if (c.full && (!(target && target.account_no) || maskedOf(target.account_no, c.dg))) draft.account_no = cleanAccountNo(info.account_no);
+        if (c.keep && (!(target && target.account_no) || maskedOf(target.account_no, c.dg))) draft.account_no = cleanAccountNo(info.account_no);
       }
       const paidOff = !!(target && loanPaidOff(target));
       if (!paidOff) {
@@ -11818,7 +12230,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       let newId = null;
       if (!existId && !R.swFrom) {
         const c = acctInfoOf(d0.account_no);
-        if (c.full) {
+        if (c.keep) {
           const {
             data: all,
             error: eA
@@ -11827,9 +12239,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setLoanBusy('');
             return showToast('⚠️ 서버의 대출 목록을 확인하지 못해 저장하지 않았어요. 인터넷을 확인하고 다시 저장해 주세요.');
           }
-          const exact = (all || []).filter(l => accountDigits(l.account_no) === c.dg && !instDiff(l.lender, d0.lender));
+          const exact = (LOGIN_APP ? [] : all || []).filter(l => accountDigits(l.account_no) === c.dg && !instDiff(l.lender, d0.lender));
           if (exact.length) return switchLoanRead(R, exact.length === 1 ? exact[0] : null, 'acct', exact.length > 1 ? exact : null);
-          const masked = (all || []).filter(l => maybeMasked(l.account_no, c.dg) && !instDiff(l.lender, d0.lender));
+          const masked = (all || []).filter(l => (LOGIN_APP ? last4(l.account_no) === c.tail4 && !(R.asNew && loans.some(x => x.id === l.id)) : maybeMasked(l.account_no, c.dg)) && !instDiff(l.lender, d0.lender));
           if (masked.length) return switchLoanRead(R, null, 'masked', masked);
           if (!String(d0.lender || '').trim()) {
             setLoanBusy('');
@@ -13971,7 +14383,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       fillEmpty('bank', info.bank);
       {
         const c = acctInfoOf(info.account_no);
-        if (c.full && (!draft.account_no || !target || maskedOf(draft.account_no, c.dg))) draft.account_no = cleanAccountNo(info.account_no);
+        if (c.keep && (!draft.account_no || !target || maskedOf(draft.account_no, c.dg))) draft.account_no = cleanAccountNo(info.account_no);
       }
       fill('rate', info.rate);
       fill('maturity_date', info.maturity_date);
@@ -14216,6 +14628,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           bank: [...new Set(byNos.map(a => a.bank).filter(Boolean))].join('·')
         };
       }
+      const tails = LOGIN_APP && c0.keep ? cash.filter(a => last4(a.account_no) === c0.tail4 && !instDiff(a.bank, item.bank)) : [];
+      if (tails.length && !tails.some(a => item.name && balNorm(a.name) === balNorm(item.name))) return {
+        ask: tails.length,
+        why: 'tail'
+      };
       if (!item.name) return null;
       let same = cash.filter(a => !numOff(a) && balNorm(a.name) === balNorm(item.name) && !instDiff(a.bank, item.bank));
       if (same.length > 1 && c0.tail4) {
@@ -14244,7 +14661,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     };
     const balAcctNo = (stored, raw) => {
       const c = acctInfoOf(raw);
-      if (!c.full) return stored || '';
+      if (!c.keep) return stored || '';
       return !stored || maskedOf(stored, c.dg) ? cleanAccountNo(raw) : stored;
     };
     const balDraftFor = (item, targetId = null) => {
@@ -14366,7 +14783,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       let d = assetEdit;
       if (!String(d.name || '').trim()) return showToast('⚠️ 이름을 입력해주세요.');
       if (String(d.value ?? '').trim() === '' || String(d.value).trim() === '-') return showToast(`⚠️ ${d.kind === '통장' ? '잔액' : '지금 가치'}을 입력해주세요.`);
-      if (d.balAsk) return showToast(d.balWhy === 'bank' ? '⚠️ 계좌번호는 같은데 은행이 달라요. 위에서 통장을 고르거나 ＋ 새 통장으로 등록을 골라 주세요.' : d.balWhy === 'sameNo' ? '⚠️ 계좌번호가 같은 통장이 여러 개예요. 어느 통장의 잔액인지 골라 주세요.' : d.balWhy === 'near' ? '⚠️ 계좌번호의 자리 수가 다른 통장이 있어요. 같은 통장이면 위에서 고르고, 아니면 ＋ 새 통장으로 등록을 골라 주세요.' : d.balWhy === 'inst' ? '⚠️ 같은 금융기관인지 몰라요. 위에서 통장을 고르거나 ＋ 새 통장으로 등록을 골라 주세요.' : d.balAsk > 1 ? '⚠️ 이름이 같은 통장이 여러 개예요. 어느 통장의 잔액인지 골라 주세요.' : '⚠️ 같은 통장인지 확인하지 못했어요. 위에서 통장을 고르거나 ＋ 새 통장으로 등록을 골라 주세요.');
+      if (d.balAsk) return showToast(d.balWhy === 'bank' ? '⚠️ 계좌번호는 같은데 은행이 달라요. 위에서 통장을 고르거나 ＋ 새 통장으로 등록을 골라 주세요.' : d.balWhy === 'sameNo' ? '⚠️ 계좌번호가 같은 통장이 여러 개예요. 어느 통장의 잔액인지 골라 주세요.' : d.balWhy === 'tail' ? '⚠️ 계좌번호 뒤 4자리가 같은 통장이 있어요. 같은 통장이면 위에서 고르고, 아니면 ＋ 새 통장으로 등록을 골라 주세요.' : d.balWhy === 'near' ? '⚠️ 계좌번호의 자리 수가 다른 통장이 있어요. 같은 통장이면 위에서 고르고, 아니면 ＋ 새 통장으로 등록을 골라 주세요.' : d.balWhy === 'inst' ? '⚠️ 같은 금융기관인지 몰라요. 위에서 통장을 고르거나 ＋ 새 통장으로 등록을 골라 주세요.' : d.balAsk > 1 ? '⚠️ 이름이 같은 통장이 여러 개예요. 어느 통장의 잔액인지 골라 주세요.' : '⚠️ 같은 통장인지 확인하지 못했어요. 위에서 통장을 고르거나 ＋ 새 통장으로 등록을 골라 주세요.');
       if (!ensureConnected()) return;
       const today = getKSTDateTimeString().slice(0, 10);
       if (d.value_date && d.value_date > today) return showToast('⚠️ 기준일이 오늘보다 뒤예요. 날짜를 확인해 주세요.');
@@ -15939,7 +16356,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       let newId = null;
       if (!existId && !R.swFrom) {
         const c = acctInfoOf(d.account_no);
-        if (c.full) {
+        if (c.keep) {
           const {
             data: all,
             error: eA
@@ -15948,9 +16365,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setSavBusy('');
             return showToast('⚠️ 서버의 저축 목록을 확인하지 못해 저장하지 않았어요. 인터넷을 확인하고 다시 저장해 주세요.');
           }
-          const exact = (all || []).filter(a => accountDigits(a.account_no) === c.dg && !instDiff(a.bank, d.bank));
+          const exact = (LOGIN_APP ? [] : all || []).filter(a => accountDigits(a.account_no) === c.dg && !instDiff(a.bank, d.bank));
           if (exact.length) return switchSavRead(R, exact.length === 1 ? exact[0] : null, 'acct', exact.length > 1 ? exact : null);
-          const masked = (all || []).filter(a => maybeMasked(a.account_no, c.dg) && !instDiff(a.bank, d.bank));
+          const masked = (all || []).filter(a => (LOGIN_APP ? last4(a.account_no) === c.tail4 && !(R.asNew && savings.some(x => x.id === a.id)) : maybeMasked(a.account_no, c.dg)) && !instDiff(a.bank, d.bank));
           if (masked.length) return switchSavRead(R, null, 'masked', masked);
           if (!String(d.bank || '').trim()) {
             setSavBusy('');
@@ -20706,7 +21123,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
                 family_code: familyCode,
                 session_id: session,
                 tbl: t,
-                rows: list.slice(i, i + 500)
+                rows: list.slice(i, i + 500).map(x => LOGIN_APP && x.account_no ? {
+                  ...x,
+                  account_no: last4(x.account_no)
+                } : x)
               });
               if (error) throw new Error(`${label} 올리기 실패 (지금 가계부는 그대로예요): ${error.message}`);
             }
@@ -23388,7 +23808,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, title), React.createElement("span", {
         className: "text-xs text-slate-400"
       }, "\uC804\uCCB4 \uBCF4\uAE30 \u203A"));
-      const capLabel = (busy, label, onFiles, cls) => React.createElement("label", {
+      const capLabel = (busy, label, onFiles, cls) => PHOTO_OK && React.createElement("label", {
         className: `flex-1 text-center py-2 rounded-lg text-xs font-bold ${busy ? 'bg-slate-700 text-slate-400' : `${cls} cursor-pointer`}`
       }, busy ? '🤖 읽는 중…' : label, React.createElement("input", {
         type: "file",
@@ -24961,7 +25381,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         },
         className: "px-4 py-2 bg-slate-800 text-slate-300 rounded-lg"
       }, "\uCDE8\uC18C")));
-    })()), React.createElement("label", {
+    })()), PHOTO_OK && React.createElement(React.Fragment, null, React.createElement("label", {
       className: `block w-full bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl p-5 text-left text-white shadow-lg border border-indigo-400/40 ${isScanning ? 'opacity-60 pointer-events-none' : 'cursor-pointer active:opacity-80'}`
     }, React.createElement("div", {
       className: "flex items-center gap-3"
@@ -24995,7 +25415,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       "data-photo-edit": "1",
       disabled: isScanning,
       onChange: openPhotoEditor
-    })), React.createElement("button", {
+    })), LOGIN_APP && React.createElement("p", {
+      className: "text-[0.6875rem] text-slate-400 leading-relaxed",
+      "data-photo-care": true
+    }, "\uC0AC\uC9C4\uC740 \uC678\uAD6D\uC5D0 \uC788\uB294 \uAD6C\uAE00\uC758 AI\uB85C \uAC00\uC694. ", canUse('payslip') ? '' : '급여명세서와 ', "\uC9C4\uB8CC \uC790\uB8CC\uB294 \uC62C\uB9AC\uC9C0 \uB9C8\uC2DC\uACE0, \uC8FC\uBBFC\uB4F1\uB85D\uBC88\uD638\uB098 \uB0A8\uC758 \uC815\uBCF4\uB294 \uAC00\uB824 \uC8FC\uC138\uC694.")), React.createElement("button", {
       onClick: () => openManual('expense'),
       className: "block w-full bg-gradient-to-br from-slate-700 to-slate-800 rounded-2xl p-5 text-left text-white shadow-lg border border-slate-500/50 active:opacity-80"
     }, React.createElement("div", {
@@ -26706,7 +27129,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "px-4 py-2 bg-slate-800 text-slate-300 rounded-lg"
       }, "\uCDE8\uC18C")) : React.createElement(React.Fragment, null, (inc || !one) && React.createElement("p", {
         className: "text-[0.6875rem] text-slate-400"
-      }, inc ? '받은 돈(급여, 용돈, 환급, 중고판매 등)을 넣습니다. 입금 화면 캡처는 📷 사진으로 등록에 올려도 됩니다.' : '문자·영수증이 없는 지출(축의금, 용돈, 현금 결제 등)을 직접 넣습니다.'), React.createElement("div", null, React.createElement("label", {
+      }, inc ? '받은 돈(급여, 용돈, 환급, 중고판매 등)을 넣습니다.' + (PHOTO_OK ? ' 입금 화면 캡처는 📷 사진으로 등록에 올려도 됩니다.' : '') : '문자·영수증이 없는 지출(축의금, 용돈, 현금 결제 등)을 직접 넣습니다.'), React.createElement("div", null, React.createElement("label", {
         className: "text-[0.6875rem] text-slate-400"
       }, inc ? '보낸 곳 / 내용' : '가게 / 내용'), React.createElement("input", {
         autoFocus: true,
@@ -26965,7 +27388,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           className: "text-slate-400"
         }, "\u2715")), inputReturn === 'payslip' && !d.id && !d.read && renderInputKinds('payslip'), inputReturn === 'payslip' && !d.id && !d.read && React.createElement("p", {
           className: "text-[0.6875rem] text-slate-400 hint"
-        }, "\uBA85\uC138\uC11C \uC0AC\uC9C4\uC740 \uD83D\uDCF7 \uC0AC\uC9C4\uC73C\uB85C \uB4F1\uB85D\uC5D0 \uC62C\uB9AC\uBA74 AI\uAC00 \uD56D\uBAA9\uC744 \uC77D\uC5B4\uC694. \uC9C0\uB09C \uBA85\uC138\uC11C \uBAA9\uB85D\uC740 \uD83D\uDCCA \uD1B5\uACC4 \u203A \uD83D\uDCBC \uAE09\uC5EC\uBA85\uC138\uC11C\uC5D0\uC11C \uBD05\uB2C8\uB2E4."), d.read && React.createElement(PhotoNote, {
+        }, PHOTO_OK && '명세서 사진은 📷 사진으로 등록에 올리면 AI가 항목을 읽어요. ', "\uC9C0\uB09C \uBA85\uC138\uC11C \uBAA9\uB85D\uC740 \uD83D\uDCCA \uD1B5\uACC4 \u203A \uD83D\uDCBC \uAE09\uC5EC\uBA85\uC138\uC11C\uC5D0\uC11C \uBD05\uB2C8\uB2E4."), d.read && React.createElement(PhotoNote, {
           text: photoNote,
           onClose: () => setPhotoNote('')
         }), d.read?.model && React.createElement("p", {
@@ -27200,7 +27623,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         value: y
       }, y, "\uB144")))), React.createElement("div", {
         className: "grid grid-cols-2 gap-2"
-      }, React.createElement("label", {
+      }, PHOTO_OK && React.createElement("label", {
         className: `text-center py-2 rounded-lg font-bold ${psBusy === 'reading' ? 'bg-slate-700 text-slate-400' : 'bg-emerald-600 text-white cursor-pointer'}`
       }, psBusy === 'reading' ? '🤖 읽는 중…' : '📷 명세서 사진 올리기', React.createElement("input", {
         type: "file",
@@ -27216,7 +27639,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onClick: () => setPsEdit(newPayslipDraft()),
         className: "py-2 rounded-lg font-bold bg-slate-800 text-slate-200"
       }, "\u270D\uFE0F \uC9C1\uC811 \uC785\uB825")), React.createElement("p", {
-        className: "text-[0.625rem] text-slate-500 leading-relaxed hint"
+        className: `text-[0.625rem] text-slate-500 leading-relaxed hint${PHOTO_OK ? '' : ' hidden'}`
       }, "\uC0AC\uC9C4\uC740 AI(Gemini)\uAC00 \uC77D\uC2B5\uB2C8\uB2E4. \uACB0\uC81C\uB97C \uC5F0\uACB0\uD558\uC9C0 \uC54A\uC740 \uBB34\uB8CC \uB4F1\uAE09\uC774\uBA74 \uBCF4\uB0B8 \uB0B4\uC6A9\uC774 \uAD6C\uAE00 \uC11C\uBE44\uC2A4 \uAC1C\uC120\uC5D0 \uC4F0\uC77C \uC218 \uC788\uC73C\uB2C8, \uADF8\uB54C\uB294 \uC774\uB984\xB7\uACC4\uC88C\uBC88\uD638\uB97C \uAC00\uB9AC\uACE0 \uCC0D\uAC70\uB098 \uC9C1\uC811 \uC785\uB825\uC744 \uC4F0\uC138\uC694. \uC5EC\uB7EC \uC7A5(\uCD5C\uB300 10\uC7A5)\uC744 \uD568\uAED8 \uACE0\uB974\uBA74, \uD55C \uBA85\uC138\uC11C\uB97C \uB098\uB220 \uCC0D\uC740 \uC0AC\uC9C4\uC740 \uD569\uCE58\uACE0 \uB2E4\uB978 \uB2EC\xB7\uB2E4\uB978 \uC720\uD615 \uBA85\uC138\uC11C\uB294 \uB530\uB85C \uC77D\uC5B4 \uD558\uB098\uC529 \uD655\uC778\uD569\uB2C8\uB2E4."), psState === 'loading' && React.createElement("p", {
         className: "text-slate-400 text-center py-4"
       }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"), psState === 'missing' && React.createElement("p", {
@@ -27624,7 +28047,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const kindTag = k => k === '조기상환' ? React.createElement("span", {
         className: "ml-1 px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-300 text-[0.625rem]"
       }, "\uC870\uAE30\uC0C1\uD658") : null;
-      const uploadBtn = (targetId, label) => React.createElement("label", {
+      const uploadBtn = (targetId, label) => PHOTO_OK && React.createElement("label", {
         className: `text-center py-2 rounded-lg font-bold ${loanBusy === 'reading' ? 'bg-slate-700 text-slate-400' : 'bg-amber-600 text-white cursor-pointer'}`
       }, loanBusy === 'reading' ? '🤖 읽는 중…' : label, React.createElement("input", {
         type: "file",
@@ -27669,7 +28092,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           value: l.id
         }, l.name, l.lender ? ` (${l.lender})` : '')))), fromInput && loans.length === 1 && React.createElement("p", {
           className: "text-[0.6875rem] text-slate-400 hint"
-        }, "\uD83C\uDFE0 ", loans[0].name, " \uC0C1\uD658 \xB7 \uC740\uD589 \uC571 \uD654\uBA74\uC740 \uD83D\uDCF7 \uC0AC\uC9C4\uC73C\uB85C \uB4F1\uB85D\uC5D0 \uC62C\uB824\uB3C4 \uB3FC\uC694"), fromInput && React.createElement("button", {
+        }, "\uD83C\uDFE0 ", loans[0].name, " \uC0C1\uD658", PHOTO_OK && ' · 은행 앱 화면은 📷 사진으로 등록에 올려도 돼요'), fromInput && React.createElement("button", {
           onClick: () => {
             setPayEdit(null);
             setLoanEdit(newLoanDraft());
@@ -27769,11 +28192,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           owner: o
         }))), React.createElement("div", {
           className: "col-span-2"
-        }, field('대출 계좌번호', React.createElement(React.Fragment, null, React.createElement("input", {
+        }, field(`대출 계좌번호${ACCT_LAST}`, React.createElement(React.Fragment, null, React.createElement("input", {
           value: d.account_no || '',
           onChange: e => set(acctInput(e.target.value)),
           inputMode: "numeric",
-          placeholder: "\uC608: 123-456-789012",
+          placeholder: "\uC608: 9012",
           className: inp
         }), acctMaskNote(d)))), num('principal', '최초 대출금액'), num('balance', '대출 잔액'), field('잔액 기준일', React.createElement("input", {
           type: "date",
@@ -27860,7 +28283,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           className: inp
         }), React.createElement("p", {
           className: "text-[0.625rem] text-slate-500 hint"
-        }, "\uB300\uCD9C \uACC4\uC88C\uBC88\uD638\uB294 \uADF8 \uB300\uCD9C\uC758 \uBC88\uD638\uC785\uB2C8\uB2E4 (\uC790\uB3D9\uC774\uCCB4 \uCD9C\uAE08 \uACC4\uC88C \uC544\uB2D8). \uD83D\uDCF7 \uCEA1\uCC98\uB85C \uC77D\uC740 \uBC88\uD638\uAC00 \uAC19\uC73C\uBA74 \uC774 \uB300\uCD9C\uC5D0 \uBC18\uC601\uD569\uB2C8\uB2E4. \uB2F4\uBCF4\uC8FC\uD0DD \uC8FC\uC18C\uB294 \uB123\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."), React.createElement("div", {
+        }, "\uB300\uCD9C \uACC4\uC88C\uBC88\uD638\uB294 \uADF8 \uB300\uCD9C\uC758 \uBC88\uD638\uC785\uB2C8\uB2E4 (\uC790\uB3D9\uC774\uCCB4 \uCD9C\uAE08 \uACC4\uC88C \uC544\uB2D8). ", PHOTO_OK && '📷 캡처로 읽은 번호가 같으면 이 대출에 반영합니다. ', "\uB2F4\uBCF4\uC8FC\uD0DD \uC8FC\uC18C\uB294 \uB123\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."), React.createElement("div", {
           className: "flex gap-2 pt-1"
         }, React.createElement("button", {
           onClick: saveLoan,
@@ -27967,6 +28390,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             ...loanReadFrom(R.raw, {
               model: R.model
             }, R.photos, e.target.value || 'new'),
+            asNew: LOGIN_APP && !e.target.value && (R.mustPick || R.asNew),
             stamp: R.stamp,
             sent: R.sent,
             sentOk: R.sentOk,
@@ -28009,7 +28433,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             name: e.target.value
           }),
           className: inp
-        })), field(R.targetId && loans.find(l => l.id === R.targetId)?.account_no ? '대출 계좌번호' : '대출 계좌번호 (화면에서 읽음 · 틀리면 고치기)', React.createElement(React.Fragment, null, React.createElement("input", {
+        })), field(R.targetId && loans.find(l => l.id === R.targetId)?.account_no ? `대출 계좌번호${ACCT_LAST}` : `대출 계좌번호${ACCT_LAST} (화면에서 읽음 · 틀리면 고치기)`, React.createElement(React.Fragment, null, React.createElement("input", {
           value: d.account_no || '',
           onChange: e => set(acctInput(e.target.value)),
           inputMode: "numeric",
@@ -28237,7 +28661,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           className: "text-right"
         }, open.lender)), open.account_no && React.createElement(React.Fragment, null, React.createElement("span", {
           className: "text-slate-400"
-        }, "\uACC4\uC88C\uBC88\uD638"), React.createElement("button", {
+        }, "\uACC4\uC88C\uBC88\uD638", ACCT_LAST), React.createElement("button", {
           onClick: () => copyAccountNo(open.account_no),
           className: "text-right font-bold underline decoration-dotted"
         }, open.account_no)), Number(open.rate) > 0 && React.createElement(React.Fragment, null, React.createElement("span", {
@@ -28537,7 +28961,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }, "\uD83D\uDCC5 Google \uCE98\uB9B0\uB354"), React.createElement("button", {
           onClick: () => downloadIcs(r),
           className: "px-2 py-1 rounded bg-slate-800 text-sky-300"
-        }, "\uD83D\uDD14 \uC54C\uB9BC \uD30C\uC77C(.ics)")))))))));
+        }, "\uD83D\uDD14 \uC54C\uB9BC \uD30C\uC77C(.ics)")), LOGIN_APP && React.createElement("p", {
+          className: "text-[0.625rem] text-slate-500 text-right",
+          "data-cal-note": true
+        }, "Google \uCE98\uB9B0\uB354\uB97C \uB204\uB974\uBA74 \uC774\uB984, \uB0A0\uC9DC, \uBA54\uBAA8\uAC00 \uAD6C\uAE00\uB85C \uAC00\uC694"))))))));
       }
       const gp = showGifts && giftPersonId ? giftPerson(giftPersonId) : null;
       if (gp) {
@@ -28910,7 +29337,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           placeholder: "\uD83D\uDCDD \uBA54\uBAA8 (\uC7A5\uC18C\xB7\uC2DD\uC0AC \uB4F1)",
           className: inp
         }), d.status === '예정' && sent && d.rec_date && (person || q) && React.createElement("div", {
-          className: "flex gap-1.5"
+          className: `flex gap-1.5${LOGIN_APP ? ' flex-wrap' : ''}`
         }, React.createElement("button", {
           onClick: () => openGoogleCalendar({
             ...d,
@@ -28929,7 +29356,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           }),
           disabled: !person && !String(q || '').trim(),
           className: "flex-1 py-1.5 rounded bg-slate-800 text-sky-300 disabled:opacity-40"
-        }, "\uD83D\uDD14 \uC54C\uB9BC \uD30C\uC77C(.ics)")), React.createElement("div", {
+        }, "\uD83D\uDD14 \uC54C\uB9BC \uD30C\uC77C(.ics)"), LOGIN_APP && React.createElement("p", {
+          className: "basis-full text-[0.625rem] text-slate-500",
+          "data-cal-note": true
+        }, "Google \uCE98\uB9B0\uB354\uB97C \uB204\uB974\uBA74 \uC774\uB984, \uB0A0\uC9DC, \uBA54\uBAA8\uAC00 \uAD6C\uAE00\uB85C \uAC00\uC694")), React.createElement("div", {
           className: "flex gap-2 pt-1"
         }, React.createElement("button", {
           onClick: saveGiftRec,
@@ -29152,7 +29582,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, a.name, a.bank ? ` · ${a.bank}` : '', a.owner ? ` · ${ownerLabel(a.owner)}` : '', accountDigits(a.account_no).length >= 4 ? ` · …${accountDigits(a.account_no).slice(-4)}` : '', " \uC794\uC561 \uAC31\uC2E0 (\uC9C0\uAE08 ", Number(a.value).toLocaleString(), "\uC6D0)"))), d.balAsk ? React.createElement("p", {
         className: "text-[0.625rem] text-amber-300 leading-relaxed",
         "data-bal-ask": true
-      }, "\u26A0\uFE0F ", d.balWhy === 'bank' ? '계좌번호는 같은데 은행이 달라요' : d.balWhy === 'sameNo' ? `계좌번호가 같은 통장이 ${d.balAsk}개예요` : d.balWhy === 'inst' ? '이름이 같은 통장이 있는데 같은 금융기관인지 몰라요' : d.balWhy === 'near' ? '이름·은행은 같은데 계좌번호의 자리 수가 다른 통장이 있어요' : d.balAsk > 1 ? `이름·은행이 같은 통장이 ${d.balAsk}개예요` : '이름·은행이 같은 통장이 있는데 같은 통장인지 계좌번호로 확인하지 못했어요', " (", d.balWhy === 'bank' || d.balWhy === 'inst' ? `캡처 ${d.balItem.bank || '?'} · 등록된 통장 ${d.balBank || '?'}` : d.balWhy === 'sameNo' || d.balWhy === 'near' ? `캡처 ${d.balItem.bank || '?'} ${d.balItem.account_no}` : d.balWhy === 'stored' ? '등록된 통장에 계좌번호가 없음' : acctInfoOf(d.balItem.account_no).tail4 ? `캡처의 끝 번호 …${acctInfoOf(d.balItem.account_no).tail4}로 ${d.balAsk > 1 ? '통장을 못 찾음' : '확인 못 함'}` : d.balItem.account_no ? `캡처의 계좌번호(${d.balItem.account_no})로 ${d.balAsk > 1 ? '통장을 못 찾음' : '확인 못 함'}` : '계좌번호가 안 보임', "). \uBA85\uC758\xB7\uB05D \uBC88\uD638\xB7\uC9C0\uAE08 \uC794\uC561\uC744 \uBCF4\uACE0 \uACE8\uB77C \uC8FC\uC138\uC694", d.balAsk === 1 || d.balWhy === 'near' ? ' — 다른 통장이면 ＋ 새 통장으로 등록' : '', ".") : null, !isNew && (() => {
+      }, "\u26A0\uFE0F ", d.balWhy === 'bank' ? '계좌번호는 같은데 은행이 달라요' : d.balWhy === 'sameNo' ? `계좌번호가 같은 통장이 ${d.balAsk}개예요` : d.balWhy === 'inst' ? '이름이 같은 통장이 있는데 같은 금융기관인지 몰라요' : d.balWhy === 'tail' ? '계좌번호 뒤 4자리가 같고 이름이 다른 통장이 있어요' : d.balWhy === 'near' ? '이름·은행은 같은데 계좌번호의 자리 수가 다른 통장이 있어요' : d.balAsk > 1 ? `이름·은행이 같은 통장이 ${d.balAsk}개예요` : '이름·은행이 같은 통장이 있는데 같은 통장인지 계좌번호로 확인하지 못했어요', " (", d.balWhy === 'bank' || d.balWhy === 'inst' ? `캡처 ${d.balItem.bank || '?'} · 등록된 통장 ${d.balBank || '?'}` : d.balWhy === 'sameNo' || d.balWhy === 'near' || d.balWhy === 'tail' ? `캡처 ${d.balItem.bank || '?'} ${d.balItem.account_no}` : d.balWhy === 'stored' ? '등록된 통장에 계좌번호가 없음' : acctInfoOf(d.balItem.account_no).tail4 ? `캡처의 끝 번호 …${acctInfoOf(d.balItem.account_no).tail4}로 ${d.balAsk > 1 ? '통장을 못 찾음' : '확인 못 함'}` : d.balItem.account_no ? `캡처의 계좌번호(${d.balItem.account_no})로 ${d.balAsk > 1 ? '통장을 못 찾음' : '확인 못 함'}` : '계좌번호가 안 보임', "). \uBA85\uC758\xB7\uB05D \uBC88\uD638\xB7\uC9C0\uAE08 \uC794\uC561\uC744 \uBCF4\uACE0 \uACE8\uB77C \uC8FC\uC138\uC694", d.balAsk === 1 || d.balWhy === 'near' ? ' — 다른 통장이면 ＋ 새 통장으로 등록' : '', ".") : null, !isNew && (() => {
         const a0 = assets.find(a => a.id === d.id);
         const off = !!a0 && acctOff(acctInfoOf(d.balItem.account_no), a0),
           [rp, sp] = acctPair(d.balItem.account_no, a0 && a0.account_no);
@@ -29206,11 +29636,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }),
         placeholder: "\uC608: KB\uAD6D\uBBFC\uC740\uD589",
         className: inp
-      })), field('계좌번호', React.createElement(React.Fragment, null, React.createElement("input", {
+      })), field(`계좌번호${ACCT_LAST}`, React.createElement(React.Fragment, null, React.createElement("input", {
         value: d.account_no || '',
         onChange: e => set(acctInput(e.target.value)),
         inputMode: "numeric",
-        placeholder: "\uC608: 123-456-789012",
+        placeholder: "\uC608: 9012",
         className: inp
       }), acctMaskNote(d)))), React.createElement("div", {
         className: "grid grid-cols-2 gap-2"
@@ -29337,7 +29767,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         cls: 'py-1.5 px-2 rounded-lg font-bold'
       });
       const kindLabel = a => a.kind === '자유' ? a.sub_category || '자유 입금' : a.kind;
-      const capBtn = (targetId, label, cls = '') => React.createElement("label", {
+      const capBtn = (targetId, label, cls = '') => PHOTO_OK && React.createElement("label", {
         className: `text-center py-2 rounded-lg font-bold ${cls} ${savBusy === 'reading' ? 'bg-slate-700 text-slate-400' : 'bg-slate-800 text-sky-200 border border-sky-800/60 cursor-pointer'}`
       }, savBusy === 'reading' ? '🤖 읽는 중…' : label, React.createElement("input", {
         type: "file",
@@ -29420,6 +29850,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             ...savReadFrom(R.raw, {
               model: R.model
             }, R.photos, e.target.value || 'new'),
+            asNew: LOGIN_APP && !e.target.value && (R.mustPick || R.asNew),
             rest: R.rest,
             total: R.total,
             pos: R.pos,
@@ -29469,7 +29900,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             name: e.target.value
           }),
           className: inp
-        })), field(R.targetId && savings.find(a => a.id === R.targetId)?.account_no ? '계좌번호' : '계좌번호 (화면에서 읽음 · 틀리면 고치기)', React.createElement(React.Fragment, null, React.createElement("input", {
+        })), field(R.targetId && savings.find(a => a.id === R.targetId)?.account_no ? `계좌번호${ACCT_LAST}` : `계좌번호${ACCT_LAST} (화면에서 읽음 · 틀리면 고치기)`, React.createElement(React.Fragment, null, React.createElement("input", {
           value: d.account_no || '',
           onChange: e => set(acctInput(e.target.value)),
           inputMode: "numeric",
@@ -29808,11 +30239,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           }),
           placeholder: "\uC608: KB\uAD6D\uBBFC\uC740\uD589",
           className: inp
-        })), field('계좌번호', React.createElement(React.Fragment, null, React.createElement("input", {
+        })), field(`계좌번호${ACCT_LAST}`, React.createElement(React.Fragment, null, React.createElement("input", {
           value: d.account_no || '',
           onChange: e => set(acctInput(e.target.value)),
           inputMode: "numeric",
-          placeholder: "\uC608: 123-456-789012",
+          placeholder: "\uC608: 9012",
           className: inp
         }), acctMaskNote(d))), field('누구 돈', ownerPick(d.owner, o => set({
           owner: o
@@ -29906,7 +30337,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           className: inp
         }), React.createElement("p", {
           className: "text-[0.625rem] text-slate-500 hint"
-        }, "\uACC4\uC88C\uBC88\uD638\uB294 \uADF8 \uC800\uCD95 \uD1B5\uC7A5\uC758 \uBC88\uD638\uC785\uB2C8\uB2E4 (\uC790\uB3D9\uC774\uCCB4 \uCD9C\uAE08 \uACC4\uC88C \uC544\uB2D8). \uD83D\uDCF7 \uCEA1\uCC98\uB85C \uC77D\uC740 \uBC88\uD638\uAC00 \uAC19\uC73C\uBA74 \uC774 \uC800\uCD95\uC5D0 \uBC18\uC601\uD569\uB2C8\uB2E4."), React.createElement("div", {
+        }, "\uACC4\uC88C\uBC88\uD638\uB294 \uADF8 \uC800\uCD95 \uD1B5\uC7A5\uC758 \uBC88\uD638\uC785\uB2C8\uB2E4 (\uC790\uB3D9\uC774\uCCB4 \uCD9C\uAE08 \uACC4\uC88C \uC544\uB2D8).", PHOTO_OK && ' 📷 캡처로 읽은 번호가 같으면 이 저축에 반영합니다.'), React.createElement("div", {
           className: "flex gap-2 pt-1"
         }, React.createElement("button", {
           onClick: saveSavingsAccount,
@@ -29959,7 +30390,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           className: "text-right"
         }, open.bank)), open.account_no && React.createElement(React.Fragment, null, React.createElement("span", {
           className: "text-slate-400"
-        }, "\uACC4\uC88C\uBC88\uD638"), React.createElement("button", {
+        }, "\uACC4\uC88C\uBC88\uD638", ACCT_LAST), React.createElement("button", {
           onClick: () => copyAccountNo(open.account_no),
           className: "text-right font-bold underline decoration-dotted"
         }, open.account_no)), open.kind === '적금' && React.createElement(React.Fragment, null, React.createElement("span", {
@@ -30117,7 +30548,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onClick: () => setSavEdit(newSavDraft('적금')),
         className: "py-2 rounded-lg font-bold bg-sky-600 text-white"
       }, "\uFF0B \uC800\uCD95 \uB4F1\uB85D"), capBtn(null, '📷 캡처 올리기')), React.createElement("p", {
-        className: "text-[0.625rem] text-slate-500 hint"
+        className: `text-[0.625rem] text-slate-500 hint${PHOTO_OK ? '' : ' hidden'}`
       }, "\uC740\uD589 \uC571\uC758 \uC801\uAE08\xB7\uC608\uAE08 \uAC00\uC785 \uC815\uBCF4\uC640 \uAC70\uB798\uB0B4\uC5ED \uD654\uBA74\uC744 \uCEA1\uCC98\uD574 \uD568\uAED8(\uCD5C\uB300 10\uC7A5) \uC62C\uB9AC\uBA74 AI\uAC00 \uAE08\uB9AC\xB7\uB9CC\uAE30\xB7\uB0A9\uC785 \uB0B4\uC5ED\uC744 \uC77D\uC2B5\uB2C8\uB2E4. \uD83D\uDCF7 \uC0AC\uC9C4\uC73C\uB85C \uB4F1\uB85D(\u2795 \uC785\uB825)\uC5D0 \uC62C\uB824\uB3C4 \uC54C\uC544\uBD10\uC694."), savState === 'loading' && React.createElement("p", {
         className: "text-slate-400 text-center py-4"
       }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"), savState === 'missing' && React.createElement("p", {
