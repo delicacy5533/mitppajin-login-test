@@ -1,7 +1,12 @@
 function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 (() => {
   const PHONE_KEYS = ['UI_SIZE', 'UI_MODE_PICKED', 'COUPLE_DEVICE_ID', 'APP_LOG', 'START_TAB'];
-  const makeScopedStorage = (box, head = 'mitppajin:') => {
+  const BOX = {
+    "head": "mitppajin:",
+    "login": "mitppajin-login-test:",
+    "cache": "mitppajin-login-"
+  };
+  const makeScopedStorage = (box, head = BOX.head) => {
     let fam = '';
     const name = k => head + (PHONE_KEYS.includes(k) ? k : `${fam || '-'}:${k}`);
     const keys = () => Array.from({
@@ -28,7 +33,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const localStorage = makeScopedStorage(window.localStorage);
   const LoginKit = (() => {
-    const KEEP = 'mitppajin-login-test:';
+    const KEEP = BOX.login;
     const read = (box, k) => {
       try {
         return JSON.parse(box.getItem(KEEP + k));
@@ -72,6 +77,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       return S;
     };
     const active = () => S.families.filter(f => f.status === 'active');
+    const shut = () => !!S.server && (!!S.server.shut || S.offline && !!S.server.shut_at && Date.parse(S.server.shut_at) <= Date.now());
     const current = () => active().find(f => f.family_id === S.fam) || null;
     const ROLE = {
       owner: '관리자',
@@ -153,7 +159,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         gone: true
       });
       if (!force && l.until - Date.now() > 60000) return l.access;
-      const alone = f => navigator.locks ? navigator.locks.request('mitppajin-login-test', f) : f();
+      const alone = f => navigator.locks ? navigator.locks.request(KEEP.slice(0, -1), f) : f();
       renewing = renewing || alone(async () => {
         const again = read(phoneBox, 'login');
         if (again && again.access !== l.access && again.until - Date.now() > 60000) return again.access;
@@ -270,12 +276,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
               headers: h
             });
           };
-          const r = await go(false);
-          return r.status === 401 ? go(true) : r;
+          let r = await go(false);
+          if (r.status === 401) r = await go(true);
+          if (r.status === 403) recheck();
+          return r;
         }
       }
     });
-    const photoOn = () => PHOTO.length > 0 && !!S.server && S.server.photo && !S.server.closed;
+    const photoOn = () => PHOTO.length > 0 && !!S.server && S.server.photo && !S.server.closed && !S.server.stop;
     async function photoBlock(fam) {
       if (!PHOTO.length) return ['off', '사진 읽기를 쓰지 않아요. 사진을 보내지 않았어요.'];
       let q;
@@ -455,7 +463,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
       pickFam();
       if (localStorage.keepOnly(active().map(f => f.family_id))) appLogClear();
-      if (before && S.fam !== before) S.msg = {
+      if (before && S.fam !== before && !shut()) S.msg = {
         text: '그 가계부에서 나왔거나 내보내졌어요',
         bad: true
       };
@@ -776,7 +784,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           await load();
           return '신청을 거뒀어요';
         })
-      }, "\uC2E0\uCCAD \uAC70\uB450\uAE30"))), React.createElement(Ending, null), !pending.length && React.createElement("p", {
+      }, "\uC2E0\uCCAD \uAC70\uB450\uAE30"))), React.createElement(Ending, null), React.createElement(OperatorBox, null), !pending.length && React.createElement("p", {
         className: "text-xs text-slate-300 leading-relaxed"
       }, "\uAC00\uC871\uC5D0\uAC8C \uBC1B\uC740 \uCD08\uB300 \uB9C1\uD06C\uB97C \uC5F4\uAC70\uB098, \uBC1B\uC740 \uAC1C\uC124\uAD8C\uC73C\uB85C \uC0C8 \uAC00\uACC4\uBD80\uB97C \uB9CC\uB4E4\uC5B4 \uC8FC\uC138\uC694."), open === 'invite' ? React.createElement("div", {
         className: "space-y-2"
@@ -1074,7 +1082,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           ...also,
           [f.family_id]: v
         })
-      }, "\uAC00\uACC4\uBD80\uC758 \uB0B4\uC5ED\uB3C4 \uBAA8\uB450 \uC9C0\uC6B8\uAC8C\uC694. 7\uC77C \uB4A4\uC5D0 \uC9C0\uC6CC\uC9C0\uACE0, \uADF8\uB3D9\uC548 \uCDE8\uC18C\uD560 \uC218 \uC5C6\uC5B4\uC694.")))), React.createElement("p", {
+      }, "\uAC00\uACC4\uBD80\uC758 \uB0B4\uC5ED\uB3C4 \uBAA8\uB450 \uC9C0\uC6B8\uAC8C\uC694. 7\uC77C \uB4A4\uC5D0 \uC9C0\uC6CC\uC9C0\uACE0, \uADF8\uB3D9\uC548 \uCDE8\uC18C\uD560 \uC218 \uC5C6\uC5B4\uC694.")))), !shut() && React.createElement("p", {
         className: "text-[0.6875rem] text-slate-400 leading-relaxed"
       }, "\uC7A5\uBD80\uB97C \uB0A8\uACA8 \uB450\uACE0 \uC2F6\uC73C\uC2DC\uBA74 \uBA3C\uC800 \uC571\uC758 \u2699\uFE0F \uC124\uC815\uC5D0\uC11C \uBC31\uC5C5 \uD30C\uC77C\uC744 \uBC1B\uC544 \uC8FC\uC138\uC694. \uC5BC\uB9C8\uB098 \uB0A8\uB294\uC9C0\uB294 ", React.createElement(Paper, {
         to: "privacy"
@@ -1420,7 +1428,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           room.tell();
           forget('계정을 지웠어요', false);
         }))
-      }, "\uB0B4 \uACC4\uC815 \uC9C0\uC6B0\uAE30"))), React.createElement(Note, null)));
+      }, "\uB0B4 \uACC4\uC815 \uC9C0\uC6B0\uAE30"))), React.createElement(OperatorBox, null), React.createElement(Note, null)));
     }
     const smsUrl = () => `${SUPABASE_URL}/rest/v1/rpc/ingest_sms`;
     const smsHead = key => `apikey: ${SUPABASE_KEY}\nContent-Type: text/plain\nx-device-key: ${key}`;
@@ -1438,6 +1446,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       const j = await r.json().catch(() => null);
       if (r.status === 403) throw new Error('연결이 끊긴 기기예요. 열쇠를 새로 만들어 주세요');
+      if (r.status === 503 || r.status === 429) throw new Error(j && j.details || '지금은 받지 않아요. 나중에 다시 보내 주세요');
       if (!r.ok || !j) throw new Error(j && j.message || `서버 오류 ${r.status}`);
       const n = `${j.store || ''} ${Number(j.amount || 0).toLocaleString()}원`;
       return {
@@ -1673,12 +1682,121 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const Ending = () => {
       const at = S.server && S.server.read_only_at ? Date.parse(S.server.read_only_at) : 0;
       if (!at || !S.server.closed && at - Date.now() > 30 * 864e5) return null;
-      const until = day(at + 30 * 864e5 - 1);
+      const until = day((S.server.shut_at ? Date.parse(S.server.shut_at) : at + 30 * 864e5) - 1);
       return React.createElement("p", {
         "data-ending": true,
         className: "bg-amber-950/50 border border-amber-700/60 rounded-xl p-3 text-xs text-amber-100 leading-relaxed"
       }, S.server.closed ? `시범이 끝났어요. ${until}까지 ⚙️ 설정에서 장부를 파일로 받으실 수 있어요. 새로 적거나 고칠 수는 없고, 그다음에 모두 지워져요.` : `시범이 ${day(at - 1)}에 끝나요. 그 뒤 ${until}까지는 장부를 파일로 받는 것만 할 수 있어요.`);
     };
+    const ShutScreen = () => React.createElement(Shell, {
+      title: "\uC2DC\uBC94\uC774 \uB05D\uB0AC\uC5B4\uC694"
+    }, React.createElement("p", {
+      className: "text-xs text-slate-300 leading-relaxed",
+      "data-shut": true
+    }, "\uC7A5\uBD80\uB97C \uD30C\uC77C\uB85C \uBC1B\uB294 \uAE30\uAC04\uC774 \uC9C0\uB098\uC11C \uC7A5\uBD80\uB97C \uB2EB\uC558\uC5B4\uC694. \uC774 \uD3F0\uC5D0 \uC788\uB358 \uAC00\uACC4\uBD80 \uC0AC\uBCF8\uC740 \uB354 \uBCF4\uC774\uC9C0 \uC54A\uACE0, \uC11C\uBC84\uC5D0 \uC788\uB294 \uAC83\uB3C4 \uACE7 \uBAA8\uB450 \uC9C0\uC6CC\uC694. \uADF8\uB3D9\uC548 \uD568\uAED8\uD574 \uC8FC\uC154\uC11C \uACE0\uB9C8\uC6CC\uC694."), React.createElement("p", {
+      className: "text-xs text-slate-300 leading-relaxed"
+    }, "\uBC1B\uC544 \uB450\uC2E0 \uBC31\uC5C5 \uD30C\uC77C\uC740 \uADF8\uB300\uB85C \uC788\uC5B4\uC694."), React.createElement(Soft, {
+      act: "go-delete",
+      onClick: () => goPage('delete')
+    }, "\uC9C0\uAE08 \uB0B4 \uACC4\uC815 \uC9C0\uC6B0\uAE30"), React.createElement("div", {
+      className: "flex justify-between items-center gap-2 text-xs text-slate-400"
+    }, React.createElement("span", {
+      className: "truncate"
+    }, S.me.email), React.createElement(Mini, {
+      act: "logout",
+      onClick: logout
+    }, "\uB85C\uADF8\uC544\uC6C3")));
+    function HaltScreen() {
+      useEffect(() => {
+        const t = setInterval(() => {
+          if (document.visibilityState === 'visible' && !S.busy) recheck();
+        }, 30000);
+        return () => clearInterval(t);
+      }, []);
+      return React.createElement(Shell, {
+        title: "\uC7A0\uC2DC \uBA48\uCDC4\uC5B4\uC694"
+      }, React.createElement("p", {
+        className: "text-xs text-slate-300 leading-relaxed",
+        "data-halt": true
+      }, "\uBB38\uC81C\uAC00 \uC0DD\uACBC\uB294\uC9C0 \uC0B4\uD3B4\uBCF4\uB824\uACE0 \uC11C\uBC84\uB97C \uC7A0\uC2DC \uBA48\uCDC4\uC5B4\uC694. \uC7A5\uBD80\uB294 \uADF8\uB300\uB85C \uC788\uC5B4\uC694. \uB2E4\uC2DC \uC5F4\uB9AC\uBA74 \uC774 \uD654\uBA74\uC774 \uC800\uC808\uB85C \uBC14\uB00C\uC5B4\uC694."), React.createElement(OperatorBox, null), React.createElement("div", {
+        className: "flex justify-between items-center gap-2 text-xs text-slate-400"
+      }, React.createElement("span", {
+        className: "truncate"
+      }, S.me.email), React.createElement(Mini, {
+        act: "logout",
+        onClick: logout
+      }, "\uB85C\uADF8\uC544\uC6C3")));
+    }
+    function OperatorBox() {
+      const [st, setSt] = useState(null),
+        [ask, setAsk] = useState(null);
+      if (!S.server || !S.server.operator) return null;
+      const look = async () => setSt(await rpc('operator_state', {}, null));
+      const stop = (level, family, text) => run(async () => {
+        await rpc('operator_stop', {
+          p_level: level,
+          p_family: family
+        }, null);
+        await load();
+        await look();
+        return text;
+      });
+      const sure = (title, body, label, go) => setAsk({
+        title,
+        body,
+        label,
+        go
+      });
+      const now = st ? st.stop : S.server.stop;
+      return React.createElement("div", {
+        className: "bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2 text-xs",
+        "data-operator": true
+      }, React.createElement(Ask, {
+        ask: ask,
+        close: () => setAsk(null)
+      }), React.createElement("div", {
+        className: "flex justify-between items-center gap-2"
+      }, React.createElement("h4", {
+        className: "font-bold text-white text-sm"
+      }, "\uC6B4\uC601\uC790"), React.createElement(Mini, {
+        act: "op-look",
+        onClick: () => st ? setSt(null) : run(look)
+      }, st ? '접기' : '사용량 · 멈추기')), now && React.createElement("p", {
+        className: "text-amber-200 leading-relaxed",
+        "data-op-stop": true
+      }, now === 'all' ? '지금 모두 멈춰 두었어요. 아무도 장부를 보거나 받을 수 없어요.' : '지금 새로 적기를 멈춰 두었어요. 보기와 파일로 받기는 돼요.'), st && React.createElement(React.Fragment, null, st.alarms.map(x => React.createElement("p", {
+        key: x,
+        className: "text-rose-200 leading-relaxed"
+      }, "\u26A0\uFE0F ", x)), React.createElement("p", {
+        className: "text-slate-400 leading-relaxed"
+      }, "\uC11C\uBC84 \uC800\uC7A5 \uACF5\uAC04 ", Number(st.db_mb).toLocaleString(), "MB. \uC544\uB798\uB294 \uAC00\uACC4\uBD80 \uBC88\uD638 \uC55E 6\uC790\uB9AC\uC640 \uC624\uB298 \uBC14\uB010 \uC904 \uC218\uC608\uC694."), st.families.map(f => React.createElement("div", {
+        key: f.id,
+        className: "flex justify-between items-center gap-2",
+        "data-op-family": true
+      }, React.createElement("span", {
+        className: "text-slate-200"
+      }, f.no, " \xB7 ", Number(f.rows).toLocaleString(), "\uC904", f.paused ? ' · 멈춤' : ''), f.paused ? React.createElement(Mini, {
+        act: "op-family-open",
+        onClick: () => stop('', f.id, '그 가계부를 다시 열었어요')
+      }, "\uB2E4\uC2DC \uC5F4\uAE30") : React.createElement(Mini, {
+        act: "op-family-stop",
+        bad: true,
+        onClick: () => sure(`${f.no} 가계부를 멈출까요?`, '그 가계부만 새로 적을 수 없어요. 보기와 파일로 받기는 돼요.', '멈추기', () => stop('write', f.id, '그 가계부의 새로 적기를 멈췄어요'))
+      }, "\uBA48\uCD94\uAE30"))), React.createElement("div", {
+        className: "flex gap-1.5 flex-wrap border-t border-slate-800 pt-2"
+      }, now !== '' && React.createElement(Mini, {
+        act: "op-open",
+        onClick: () => stop('', null, '다시 열었어요')
+      }, "\uBAA8\uB450 \uB2E4\uC2DC \uC5F4\uAE30"), now !== 'write' && React.createElement(Mini, {
+        act: "op-write",
+        bad: true,
+        onClick: () => sure('새로 적기를 모두 멈출까요?', '모든 가계부에서 새로 적거나 고칠 수 없어요. 보기와 파일로 받기는 돼요.', '새로 적기 멈추기', () => stop('write', null, '새로 적기를 멈췄어요'))
+      }, "\uC0C8\uB85C \uC801\uAE30 \uBA48\uCD94\uAE30"), now !== 'all' && React.createElement(Mini, {
+        act: "op-all",
+        bad: true,
+        onClick: () => sure('서버를 모두 멈출까요?', '아무도 장부를 보거나 파일로 받을 수 없어요. 장부가 남에게 보이는 사고처럼 바로 막아야 할 때만 써 주세요.', '모두 멈추기', () => stop('all', null, '모두 멈췄어요'))
+      }, "\uBAA8\uB450 \uBA48\uCD94\uAE30"))));
+    }
     function Notice({
       onOpen
     }) {
@@ -1707,7 +1825,17 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         "data-news": true,
         className: "bg-sky-950/60 border border-sky-700/60 rounded-xl p-3 text-xs text-sky-100 leading-relaxed"
       }, "\uD83D\uDCE2 ", NEWS);
-      const top = React.createElement(React.Fragment, null, news, React.createElement(Ending, null), S.server && S.server.late && React.createElement("p", {
+      const held = S.server && !S.server.closed && (S.server.stop === 'write' || f && (S.server.paused || []).includes(f.family_id));
+      const top = React.createElement(React.Fragment, null, news, React.createElement(Ending, null), held && React.createElement("p", {
+        "data-held": true,
+        className: "bg-amber-950/50 border border-amber-700/60 rounded-xl p-3 text-xs text-amber-100 leading-relaxed"
+      }, "\uC9C0\uAE08\uC740 \uC0C8\uB85C \uC801\uAE30\uB97C \uC7A0\uC2DC \uBA48\uCDC4\uC5B4\uC694. \uC7A5\uBD80\uB97C \uBCF4\uACE0 \u2699\uFE0F \uC124\uC815\uC5D0\uC11C \uD30C\uC77C\uB85C \uBC1B\uB294 \uAC83\uC740 \uB3FC\uC694."), (S.server && S.server.alarms || []).map(x => React.createElement("button", {
+        key: x,
+        type: "button",
+        onClick: onOpen,
+        "data-alarm": true,
+        className: "w-full text-left bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 text-xs text-rose-100 leading-relaxed"
+      }, "\u26A0\uFE0F \uC6B4\uC601\uC790\uB9CC \uBCF4\uC5EC\uC694: ", x)), S.server && S.server.late && React.createElement("p", {
         "data-late": true,
         className: "bg-rose-950/50 border border-rose-700/60 rounded-xl p-3 text-xs text-rose-100 leading-relaxed"
       }, "\u26A0\uFE0F \uC6B4\uC601\uC790\uB9CC \uBCF4\uC5EC\uC694: \uC0C8\uBCBD \uC815\uB9AC\uAC00 \uD558\uB8E8 \uB118\uAC8C \uB05D\uB098\uC9C0 \uC54A\uC558\uC5B4\uC694. \uC9C0\uC6B4\uB2E4\uACE0 \uC57D\uC18D\uD55C \uAE30\uB85D\uC774 \uB0A8\uC544 \uC788\uC744 \uC218 \uC788\uC5B4\uC694."));
@@ -1739,6 +1867,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onClick: () => run(load)
       }, "\uB2E4\uC2DC \uC2DC\uB3C4")) : React.createElement(LoginScreen, null);
       if (S.page === 'delete') return React.createElement(DeleteScreen, null);
+      if (shut()) return React.createElement(ShutScreen, null);
+      if (S.server && S.server.stop === 'all' && !S.offline) return React.createElement(HaltScreen, null);
       if (!S.consent || !S.consent.terms) return React.createElement(ConsentScreen, null);
       if (S.offer) return React.createElement(OfferScreen, null);
       const f = current();
@@ -1791,7 +1921,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 8 · 7ef276db05';
+  const APP_LABEL = '시험 9 · 02ce6d7e67';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4693,6 +4823,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 9",
+    "title": "시범 준비",
+    "date": "2027-01-01",
+    "changes": ["시범이 끝나고 30일이 지나면 장부가 닫히고, 이 폰에 있던 사본도 지워요.", "운영자가 급할 때 새로 적기를 멈추거나 모두 멈출 수 있어요. 새로 적기만 멈춘 동안에는 보기와 파일로 받기가 돼요.", "시험판과 시범판을 한 폰에서 함께 써도 로그인과 사본이 섞이지 않아요."]
+  }, {
     "version": "시험 8",
     "title": "크롬 분할 화면",
     "date": "2027-01-01",
