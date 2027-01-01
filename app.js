@@ -95,6 +95,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       을: '를',
       과: '와'
     }[p]) : ROLE.owner);
+    const plain = (msg, status, code, where) => {
+      if (/[가-힣]/.test(msg || '')) return roleWords(msg);
+      appLog('E', 'login', `${String(where).split('?')[0]} ${status} ${code || ''} ${String(msg || '').slice(0, 120)}`);
+      return `서버가 이 일을 하지 못했어요. 잠시 뒤 다시 해 보시고, 또 그러면 이 번호를 알려 주세요: ${[status, code].filter(Boolean).join(' · ')}`;
+    };
     const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     async function send(path, {
       method = 'POST',
@@ -136,7 +141,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       try {
         j = text ? JSON.parse(text) : null;
       } catch (e) {}
-      if (!r.ok) throw Object.assign(new Error(roleWords(j && (j.message || j.error_description || j.msg) || `서버 오류 ${r.status}`)), {
+      if (!r.ok) throw Object.assign(new Error(plain(j && (j.message || j.error_description || j.msg), r.status, j && (j.code || j.error_code), path)), {
         status: r.status,
         code: j && (j.code || j.error_code) || ''
       });
@@ -229,7 +234,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const code = q.get('code'),
         bad = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error');
       if (code || bad || h.get('invite') || h.get('ticket') || h.has('delete')) history.replaceState(history.state, '', here());
-      if (bad) throw new Error(`로그인하지 못했어요: ${bad}`);
+      if (bad) {
+        appLog('E', 'login', `로그인 ${String(bad).slice(0, 120)}`);
+        throw new Error(/denied|cancel/i.test(bad) ? '로그인을 그만두셨어요. 다시 하시려면 아래 단추를 눌러 주세요' : '로그인하지 못했어요. 다시 해 주세요');
+      }
       if (!code) return;
       const v = read(phoneBox, 'pkce');
       write(phoneBox, 'pkce', null);
@@ -1447,7 +1455,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const j = await r.json().catch(() => null);
       if (r.status === 403) throw new Error('연결이 끊긴 기기예요. 열쇠를 새로 만들어 주세요');
       if (r.status === 503 || r.status === 429) throw new Error(j && j.details || '지금은 받지 않아요. 나중에 다시 보내 주세요');
-      if (!r.ok || !j) throw new Error(j && j.message || `서버 오류 ${r.status}`);
+      if (!r.ok || !j) throw new Error(plain(j && j.message, r.status, j && j.code, 'ingest_sms'));
       const n = `${j.store || ''} ${Number(j.amount || 0).toLocaleString()}원`;
       return {
         success: `가계부에 들어갔어요: ${n}`,
@@ -1921,7 +1929,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const SUPABASE_KEY = 'sb_publishable_toBQ9g3H64V0VfaGjH16DA_YnkWGucu';
   const LOGIN_APP = true;
   const APP_VERSION = 'v2.54';
-  const APP_LABEL = '시험 9 · 02ce6d7e67';
+  const APP_LABEL = '시험 10 · 8b8c9cbe01';
   const APP_ICON_URI = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23312e81"/%3E%3Cstop offset="1" stop-color="%235b21b6"/%3E%3C/linearGradient%3E%3ClinearGradient id="jar" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="%23b8693a"/%3E%3Cstop offset="1" stop-color="%237a3b1c"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(%23bg)"/%3E%3Cg transform="translate(256 262) scale(0.86) translate(-256 -262)"%3E%3Cg%3E%3Ccircle cx="256" cy="74" r="38" fill="%23fbbf24"/%3E%3Ccircle cx="256" cy="74" r="30" fill="none" stroke="%23f59e0b" stroke-width="5"/%3E%3Ctext x="256" y="90" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="44" fill="%2392400e"%3E%E2%82%A9%3C/text%3E%3C/g%3E%3Cpath d="M 198 138 C 146 156, 110 196, 112 254 C 114 322, 156 378, 194 404 L 318 404 C 356 378, 398 322, 400 254 C 402 196, 366 156, 314 138 Z" fill="url(%23jar)"/%3E%3Cpath d="M 150 214 C 176 202, 196 226, 222 214 C 248 202, 264 226, 290 214 C 316 202, 336 226, 362 214" fill="none" stroke="%23e9c49a" stroke-width="7" stroke-linecap="round" opacity="0.85"/%3E%3Cpath d="M 150 196 C 140 240, 146 300, 178 352" fill="none" stroke="%23f3d3ad" stroke-width="12" stroke-linecap="round" opacity="0.35"/%3E%3Crect x="178" y="112" width="156" height="34" rx="16" fill="%236b3518"/%3E%3Cellipse cx="256" cy="118" rx="64" ry="9" fill="%232a1408"/%3E%3Cg%3E%3Cellipse cx="180" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="332" cy="452" rx="34" ry="18" fill="%233f6212"/%3E%3Cellipse cx="256" cy="414" rx="100" ry="56" fill="%2365a30d"/%3E%3Cellipse cx="256" cy="430" rx="64" ry="28" fill="%23d9f99d" opacity="0.6"/%3E%3Ccircle cx="208" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="304" cy="366" r="30" fill="%2365a30d"/%3E%3Ccircle cx="208" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="304" cy="364" r="18" fill="%23fff"/%3E%3Ccircle cx="212" cy="366" r="9" fill="%230f172a"/%3E%3Ccircle cx="300" cy="366" r="9" fill="%230f172a"/%3E%3Cpath d="M 214 410 Q 256 444 298 410" fill="none" stroke="%231a2e05" stroke-width="7" stroke-linecap="round"/%3E%3Ccircle cx="196" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="316" cy="414" r="10" fill="%23f9a8d4" opacity="0.8"/%3E%3Ccircle cx="236" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="280" cy="392" r="4" fill="%23365314"/%3E%3Ccircle cx="176" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="336" cy="392" r="7" fill="%234d7c0f"/%3E%3Ccircle cx="170" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="342" cy="428" r="6" fill="%234d7c0f"/%3E%3Ccircle cx="256" cy="376" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="190" cy="342" r="5" fill="%234d7c0f"/%3E%3Ccircle cx="322" cy="342" r="5" fill="%234d7c0f"/%3E%3C/g%3E%3C/g%3E%3C/svg%3E `;
   const SETUP_SQL_SCHEMA = 21;
   const UPD_SQL = {
@@ -4823,6 +4831,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   };
   const EMBEDDED_SQL_SCRIPT = "";
   const VERSION_HISTORY = [{
+    "version": "시험 10",
+    "title": "멈추기 고침",
+    "date": "2027-01-01",
+    "changes": ["운영자의 멈추기와 다시 열기가 폰에서 눌러도 걸리지 않던 것을 고쳤어요.", "서버가 영어로 알린 오류를 우리말 안내와 번호로 보여 줘요."]
+  }, {
     "version": "시험 9",
     "title": "시범 준비",
     "date": "2027-01-01",
